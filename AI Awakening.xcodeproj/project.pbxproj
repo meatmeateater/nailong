@@ -1,0 +1,663 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		03F201D421AA4F0F25E2E591 /* EvaluationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAB703656E35CF358DFBF896 /* EvaluationView.swift */; };
+		08C37929E535596B66BBD1B8 /* ScoringEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2097F330EE7B7D83DD42BAFA /* ScoringEngine.swift */; };
+		0AB1791EF5A9EFB435D247FF /* DiagnosisEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CA67ECD5FB2B6CD3DB65739 /* DiagnosisEngine.swift */; };
+		137996B35FC52930005D5A73 /* SoundManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9918E2CAB5CC6C377200DD7E /* SoundManager.swift */; };
+		1ABF32D8FECAC7813C9C69DE /* MetricCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 102FEB8FA17C5F4F085642BE /* MetricCardView.swift */; };
+		21784834967F3C3E9122FDA3 /* MissionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE4EDB2A1C7C0D96C8F3610E /* MissionEngine.swift */; };
+		2B03DF3D3DAB43098EA46649 /* PersistenceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4620B902FCD4449495651BC3 /* PersistenceManager.swift */; };
+		2B04581142D695F263028454 /* missions.json in Resources */ = {isa = PBXBuildFile; fileRef = 4DC3AA0CEAFC84B64B38E152 /* missions.json */; };
+		3078E01E0DA194481D0A7D0F /* ScoreRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = A75A3BD3880999C72E09F1BF /* ScoreRecord.swift */; };
+		324880179F9B1F0B8475A33D /* LossChartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FA383671565D6B4F048C44A /* LossChartView.swift */; };
+		345AC9D1DE4A5BD2FA2F0751 /* ScoringEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4495F2DD096FE696E8DE549 /* ScoringEngineTests.swift */; };
+		366B855276A25003C5EA33A4 /* ResearchDefenseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5125B795926755366403883 /* ResearchDefenseView.swift */; };
+		3B0EB6E5AD7E7FBFDDE40BF1 /* NailongStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9401668F968B194AF8A34AE4 /* NailongStatusView.swift */; };
+		3CB5FC6AC34DC67B3156DEDF /* DataSample.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCB22CF7FFB37D989330EBFF /* DataSample.swift */; };
+		3FFC376C32DAB7BDD3BCFC68 /* RandomEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D0B5A2019330379B1876FC0 /* RandomEngine.swift */; };
+		40D465179B805B0A528EC54C /* TrainingController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7175646BC348D118280823BB /* TrainingController.swift */; };
+		43605F83C7D7D5D7CFD2B89B /* TrainingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F947B6F0CA15E8E66FCC19AA /* TrainingView.swift */; };
+		441EC8931D031D7BC29652B8 /* DecisionBoundaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6DF5FD02801F120C1C2C13D /* DecisionBoundaryView.swift */; };
+		44BF682B36E9CF3B737D3F14 /* DatasetEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8504587799AC65318D3968F /* DatasetEngineTests.swift */; };
+		460A860732E04DBCD4FC81BC /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F744F6D6EBF1B44CEF76CC1 /* SettingsView.swift */; };
+		47559DCA30C8B507BE5E6199 /* ModelConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEE8F61F45F45DD360E39BE8 /* ModelConfiguration.swift */; };
+		4FE3DE1D2342F67EC66E2F96 /* ExperimentHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 363083AF55C2E51642626B0D /* ExperimentHistoryView.swift */; };
+		52B60B908C0A6799CC3A7605 /* ModelSelectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D949732343D3942BEFE1CA22 /* ModelSelectionView.swift */; };
+		5CBECD9E7ED9B67573F1F5C5 /* Dataset.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C1E60D9B465597A7FDAC421 /* Dataset.swift */; };
+		64291F75EEE5AACDD3CD275E /* EpochSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BE838D98D90FA71CDB8DFD4 /* EpochSnapshot.swift */; };
+		65C2292249B14423773B186A /* TutorialView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44A018C2165B08D5D8DEC28A /* TutorialView.swift */; };
+		6EE5518308FC85CF538AA396 /* AIAwakeningApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 546F1C12A9595447CCF97A08 /* AIAwakeningApp.swift */; };
+		70DED82ABBC3983078BFBF04 /* sfx_warning.wav in Resources */ = {isa = PBXBuildFile; fileRef = EBC0C03458847B12A02BD88C /* sfx_warning.wav */; };
+		73A672A337BA7E90234F0116 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8D7172619DB15AD08404D409 /* Assets.xcassets */; };
+		781F3ACC943A5298DAA6DC2C /* sfx_train_stop.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5E331E97DC838D28098CFA94 /* sfx_train_stop.wav */; };
+		8209667F2989CB416F1F6B1A /* ExperimentRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C3868E3AA386A48E6AD5966 /* ExperimentRecord.swift */; };
+		89A4C4FFC08A1CF352B6B567 /* sfx_mission_clear.wav in Resources */ = {isa = PBXBuildFile; fileRef = F2060C91C9DF0DEA90B5AF32 /* sfx_mission_clear.wav */; };
+		960837D185264B132B588970 /* MissionBriefingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 040EB8E3266B591BCB29B3D6 /* MissionBriefingView.swift */; };
+		A04C4D7939CBEAE80CCC85DD /* EvaluationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDAC3F8F17AB54B036A6D050 /* EvaluationEngine.swift */; };
+		A1F6CB2F67F836B2ABF2177E /* GameStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 076BAC3C132A21502C6D2404 /* GameStateTests.swift */; };
+		A5EC89FDB81C980CB2BB5A6C /* bgm_lab.wav in Resources */ = {isa = PBXBuildFile; fileRef = 4A5B04CE09790BF395D4A905 /* bgm_lab.wav */; };
+		A71D856452FC2D83FFAA2271 /* sfx_mission_fail.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC723B48F783FE5BFF25F139 /* sfx_mission_fail.wav */; };
+		A9D597899442A884812B92B7 /* ConfusionMatrixView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B929221D68A6A36C4548E891 /* ConfusionMatrixView.swift */; };
+		A9F7EECB0717C4B6A648D7D3 /* GameState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D135B5894780785973C2B63 /* GameState.swift */; };
+		AAFD696B8468045FF1EE12E3 /* PredictionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD472DA4FF184B1841DE6BE5 /* PredictionEngine.swift */; };
+		ABE7459F0D2BFCB316F632EA /* ResourceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A75E718B2088B885677D606 /* ResourceManager.swift */; };
+		AC579B7B3B442287C2DCF9F8 /* TrainingSimulationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EB82D43DCAD99E8B6232145 /* TrainingSimulationEngine.swift */; };
+		AE180AD0B15FC8E44E37FE79 /* LeaderboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3FB6BDEE80B936521FAFC29 /* LeaderboardView.swift */; };
+		BAF9C320487AAC178E7787D9 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9F2150E39AD8D17AA4BA72C /* HomeView.swift */; };
+		BBA860BF123853B158A7A549 /* sfx_checkpoint.wav in Resources */ = {isa = PBXBuildFile; fileRef = 8E5635C9AB4E0568AE7E9142 /* sfx_checkpoint.wav */; };
+		C01060075FAC563CAD8BF980 /* TrainingConfigurationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C81C1C05E36F798D8016F633 /* TrainingConfigurationView.swift */; };
+		C383341AA1BF0EACB8691A32 /* sfx_data_done.wav in Resources */ = {isa = PBXBuildFile; fileRef = 7AB90D61599016172E272CA3 /* sfx_data_done.wav */; };
+		C5086F0E209304914F6A855F /* ResourceBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A46FD8B2C107B5E0B4420576 /* ResourceBarView.swift */; };
+		C5D1ACCA123E75F43A23FBC1 /* sfx_train_start.wav in Resources */ = {isa = PBXBuildFile; fileRef = BF033F672B6FD553BD9D703F /* sfx_train_start.wav */; };
+		C7FD5B1745C3D698F73C1152 /* ResultView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABC62DA0655BBF9041722098 /* ResultView.swift */; };
+		CDAFC5B4577BE3F4549C0316 /* DatasetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F9659A268F4CC21A722D61F /* DatasetView.swift */; };
+		D6F4A18112672D85BD0B41C2 /* SimulationEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A91AAE4311F959A6AB4ACBF6 /* SimulationEngineTests.swift */; };
+		DE6CCA9769A1F124532FD25A /* DatasetEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28D7011B6DDA65E522053C05 /* DatasetEngine.swift */; };
+		E49B5AB30ABBF2AB29486B6C /* TrainingState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12439E282C87EBA5FED665D8 /* TrainingState.swift */; };
+		F049C980663DB4D992F6A46C /* EvaluationEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0971707CDDCFE2E0BAD0A191 /* EvaluationEngineTests.swift */; };
+		F2DB254CEAFB895CFE194007 /* Checkpoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3F9A5A103527AF0E3D96D36 /* Checkpoint.swift */; };
+		F59E5D33D311AFF4302BE460 /* Mission.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07E99D078B5F398CB0E02D77 /* Mission.swift */; };
+		FE9336A576925FAE3DA2E129 /* GamePhase.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA19BD580DF2D37C299BF0E7 /* GamePhase.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		323C3B257A357C9ED069C500 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F1424A3701C5602F57292C1D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E3435DDA2687639586BF0B70;
+			remoteInfo = "AI Awakening";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		040EB8E3266B591BCB29B3D6 /* MissionBriefingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MissionBriefingView.swift; sourceTree = "<group>"; };
+		076BAC3C132A21502C6D2404 /* GameStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameStateTests.swift; sourceTree = "<group>"; };
+		07E99D078B5F398CB0E02D77 /* Mission.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Mission.swift; sourceTree = "<group>"; };
+		0971707CDDCFE2E0BAD0A191 /* EvaluationEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EvaluationEngineTests.swift; sourceTree = "<group>"; };
+		0FA383671565D6B4F048C44A /* LossChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LossChartView.swift; sourceTree = "<group>"; };
+		102FEB8FA17C5F4F085642BE /* MetricCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetricCardView.swift; sourceTree = "<group>"; };
+		12439E282C87EBA5FED665D8 /* TrainingState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingState.swift; sourceTree = "<group>"; };
+		1BE838D98D90FA71CDB8DFD4 /* EpochSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpochSnapshot.swift; sourceTree = "<group>"; };
+		1CA67ECD5FB2B6CD3DB65739 /* DiagnosisEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosisEngine.swift; sourceTree = "<group>"; };
+		1D0B5A2019330379B1876FC0 /* RandomEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RandomEngine.swift; sourceTree = "<group>"; };
+		2097F330EE7B7D83DD42BAFA /* ScoringEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoringEngine.swift; sourceTree = "<group>"; };
+		28D7011B6DDA65E522053C05 /* DatasetEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatasetEngine.swift; sourceTree = "<group>"; };
+		363083AF55C2E51642626B0D /* ExperimentHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperimentHistoryView.swift; sourceTree = "<group>"; };
+		3C1E60D9B465597A7FDAC421 /* Dataset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dataset.swift; sourceTree = "<group>"; };
+		44A018C2165B08D5D8DEC28A /* TutorialView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TutorialView.swift; sourceTree = "<group>"; };
+		4620B902FCD4449495651BC3 /* PersistenceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceManager.swift; sourceTree = "<group>"; };
+		4A5B04CE09790BF395D4A905 /* bgm_lab.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = bgm_lab.wav; sourceTree = "<group>"; };
+		4C3868E3AA386A48E6AD5966 /* ExperimentRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperimentRecord.swift; sourceTree = "<group>"; };
+		4DC3AA0CEAFC84B64B38E152 /* missions.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = missions.json; sourceTree = "<group>"; };
+		4F744F6D6EBF1B44CEF76CC1 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		4F9659A268F4CC21A722D61F /* DatasetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatasetView.swift; sourceTree = "<group>"; };
+		546F1C12A9595447CCF97A08 /* AIAwakeningApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIAwakeningApp.swift; sourceTree = "<group>"; };
+		5E331E97DC838D28098CFA94 /* sfx_train_stop.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_train_stop.wav; sourceTree = "<group>"; };
+		5EB82D43DCAD99E8B6232145 /* TrainingSimulationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingSimulationEngine.swift; sourceTree = "<group>"; };
+		7175646BC348D118280823BB /* TrainingController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingController.swift; sourceTree = "<group>"; };
+		7AB90D61599016172E272CA3 /* sfx_data_done.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_data_done.wav; sourceTree = "<group>"; };
+		84337AD8D27FCD69AF2C4FC2 /* AI Awakening.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "AI Awakening.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		8A75E718B2088B885677D606 /* ResourceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourceManager.swift; sourceTree = "<group>"; };
+		8D135B5894780785973C2B63 /* GameState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameState.swift; sourceTree = "<group>"; };
+		8D7172619DB15AD08404D409 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		8E5635C9AB4E0568AE7E9142 /* sfx_checkpoint.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_checkpoint.wav; sourceTree = "<group>"; };
+		9401668F968B194AF8A34AE4 /* NailongStatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NailongStatusView.swift; sourceTree = "<group>"; };
+		9918E2CAB5CC6C377200DD7E /* SoundManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundManager.swift; sourceTree = "<group>"; };
+		A3F9A5A103527AF0E3D96D36 /* Checkpoint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Checkpoint.swift; sourceTree = "<group>"; };
+		A4495F2DD096FE696E8DE549 /* ScoringEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoringEngineTests.swift; sourceTree = "<group>"; };
+		A46FD8B2C107B5E0B4420576 /* ResourceBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourceBarView.swift; sourceTree = "<group>"; };
+		A5125B795926755366403883 /* ResearchDefenseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResearchDefenseView.swift; sourceTree = "<group>"; };
+		A75A3BD3880999C72E09F1BF /* ScoreRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreRecord.swift; sourceTree = "<group>"; };
+		A91AAE4311F959A6AB4ACBF6 /* SimulationEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulationEngineTests.swift; sourceTree = "<group>"; };
+		ABC62DA0655BBF9041722098 /* ResultView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultView.swift; sourceTree = "<group>"; };
+		AC723B48F783FE5BFF25F139 /* sfx_mission_fail.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_mission_fail.wav; sourceTree = "<group>"; };
+		B5A2BEBE86215B3F6D160426 /* AIAwakeningTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AIAwakeningTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B929221D68A6A36C4548E891 /* ConfusionMatrixView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfusionMatrixView.swift; sourceTree = "<group>"; };
+		BD472DA4FF184B1841DE6BE5 /* PredictionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PredictionEngine.swift; sourceTree = "<group>"; };
+		BF033F672B6FD553BD9D703F /* sfx_train_start.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_train_start.wav; sourceTree = "<group>"; };
+		C3FB6BDEE80B936521FAFC29 /* LeaderboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeaderboardView.swift; sourceTree = "<group>"; };
+		C81C1C05E36F798D8016F633 /* TrainingConfigurationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingConfigurationView.swift; sourceTree = "<group>"; };
+		CCB22CF7FFB37D989330EBFF /* DataSample.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataSample.swift; sourceTree = "<group>"; };
+		CE4EDB2A1C7C0D96C8F3610E /* MissionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MissionEngine.swift; sourceTree = "<group>"; };
+		D949732343D3942BEFE1CA22 /* ModelSelectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelSelectionView.swift; sourceTree = "<group>"; };
+		DDAC3F8F17AB54B036A6D050 /* EvaluationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EvaluationEngine.swift; sourceTree = "<group>"; };
+		E8504587799AC65318D3968F /* DatasetEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatasetEngineTests.swift; sourceTree = "<group>"; };
+		E9F2150E39AD8D17AA4BA72C /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		EA19BD580DF2D37C299BF0E7 /* GamePhase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamePhase.swift; sourceTree = "<group>"; };
+		EBC0C03458847B12A02BD88C /* sfx_warning.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_warning.wav; sourceTree = "<group>"; };
+		F2060C91C9DF0DEA90B5AF32 /* sfx_mission_clear.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_mission_clear.wav; sourceTree = "<group>"; };
+		F6DF5FD02801F120C1C2C13D /* DecisionBoundaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DecisionBoundaryView.swift; sourceTree = "<group>"; };
+		F947B6F0CA15E8E66FCC19AA /* TrainingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingView.swift; sourceTree = "<group>"; };
+		FAB703656E35CF358DFBF896 /* EvaluationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EvaluationView.swift; sourceTree = "<group>"; };
+		FEE8F61F45F45DD360E39BE8 /* ModelConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelConfiguration.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		248B5A02F63F99595BFF5B2D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9E6665FD160EAB92EE863B00 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1C22E2E5BDDBC63D373F4583 /* Engines */ = {
+			isa = PBXGroup;
+			children = (
+				28D7011B6DDA65E522053C05 /* DatasetEngine.swift */,
+				1CA67ECD5FB2B6CD3DB65739 /* DiagnosisEngine.swift */,
+				DDAC3F8F17AB54B036A6D050 /* EvaluationEngine.swift */,
+				CE4EDB2A1C7C0D96C8F3610E /* MissionEngine.swift */,
+				BD472DA4FF184B1841DE6BE5 /* PredictionEngine.swift */,
+				1D0B5A2019330379B1876FC0 /* RandomEngine.swift */,
+				2097F330EE7B7D83DD42BAFA /* ScoringEngine.swift */,
+				5EB82D43DCAD99E8B6232145 /* TrainingSimulationEngine.swift */,
+			);
+			path = Engines;
+			sourceTree = "<group>";
+		};
+		30D0393D07A583C9B0C93DB4 /* Managers */ = {
+			isa = PBXGroup;
+			children = (
+				4620B902FCD4449495651BC3 /* PersistenceManager.swift */,
+				8A75E718B2088B885677D606 /* ResourceManager.swift */,
+				9918E2CAB5CC6C377200DD7E /* SoundManager.swift */,
+				7175646BC348D118280823BB /* TrainingController.swift */,
+			);
+			path = Managers;
+			sourceTree = "<group>";
+		};
+		33AC78E69748D00EB4B11FEE /* MissionConfigurations */ = {
+			isa = PBXGroup;
+			children = (
+				4DC3AA0CEAFC84B64B38E152 /* missions.json */,
+			);
+			path = MissionConfigurations;
+			sourceTree = "<group>";
+		};
+		38DF21AEF4612506D6BE5CBE /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				4F9659A268F4CC21A722D61F /* DatasetView.swift */,
+				FAB703656E35CF358DFBF896 /* EvaluationView.swift */,
+				363083AF55C2E51642626B0D /* ExperimentHistoryView.swift */,
+				E9F2150E39AD8D17AA4BA72C /* HomeView.swift */,
+				C3FB6BDEE80B936521FAFC29 /* LeaderboardView.swift */,
+				040EB8E3266B591BCB29B3D6 /* MissionBriefingView.swift */,
+				D949732343D3942BEFE1CA22 /* ModelSelectionView.swift */,
+				A5125B795926755366403883 /* ResearchDefenseView.swift */,
+				ABC62DA0655BBF9041722098 /* ResultView.swift */,
+				4F744F6D6EBF1B44CEF76CC1 /* SettingsView.swift */,
+				C81C1C05E36F798D8016F633 /* TrainingConfigurationView.swift */,
+				F947B6F0CA15E8E66FCC19AA /* TrainingView.swift */,
+				44A018C2165B08D5D8DEC28A /* TutorialView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		547D009064F7C3F13BEF3460 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				84337AD8D27FCD69AF2C4FC2 /* AI Awakening.app */,
+				B5A2BEBE86215B3F6D160426 /* AIAwakeningTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		74C0354F987B4FC0FDE2C044 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				E8504587799AC65318D3968F /* DatasetEngineTests.swift */,
+				0971707CDDCFE2E0BAD0A191 /* EvaluationEngineTests.swift */,
+				076BAC3C132A21502C6D2404 /* GameStateTests.swift */,
+				A4495F2DD096FE696E8DE549 /* ScoringEngineTests.swift */,
+				A91AAE4311F959A6AB4ACBF6 /* SimulationEngineTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		86B30826509D60ACFBFFFEC0 /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				B929221D68A6A36C4548E891 /* ConfusionMatrixView.swift */,
+				F6DF5FD02801F120C1C2C13D /* DecisionBoundaryView.swift */,
+				0FA383671565D6B4F048C44A /* LossChartView.swift */,
+				102FEB8FA17C5F4F085642BE /* MetricCardView.swift */,
+				9401668F968B194AF8A34AE4 /* NailongStatusView.swift */,
+				A46FD8B2C107B5E0B4420576 /* ResourceBarView.swift */,
+			);
+			path = Components;
+			sourceTree = "<group>";
+		};
+		887A6F90336FF23D95C3914B /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				8D7172619DB15AD08404D409 /* Assets.xcassets */,
+				B1C6C94144878F3232FA56C1 /* Sounds */,
+				33AC78E69748D00EB4B11FEE /* MissionConfigurations */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		A1C86A29E589D48EC70B6A32 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				A3F9A5A103527AF0E3D96D36 /* Checkpoint.swift */,
+				CCB22CF7FFB37D989330EBFF /* DataSample.swift */,
+				3C1E60D9B465597A7FDAC421 /* Dataset.swift */,
+				1BE838D98D90FA71CDB8DFD4 /* EpochSnapshot.swift */,
+				4C3868E3AA386A48E6AD5966 /* ExperimentRecord.swift */,
+				EA19BD580DF2D37C299BF0E7 /* GamePhase.swift */,
+				8D135B5894780785973C2B63 /* GameState.swift */,
+				07E99D078B5F398CB0E02D77 /* Mission.swift */,
+				FEE8F61F45F45DD360E39BE8 /* ModelConfiguration.swift */,
+				A75A3BD3880999C72E09F1BF /* ScoreRecord.swift */,
+				12439E282C87EBA5FED665D8 /* TrainingState.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		B1C6C94144878F3232FA56C1 /* Sounds */ = {
+			isa = PBXGroup;
+			children = (
+				4A5B04CE09790BF395D4A905 /* bgm_lab.wav */,
+				8E5635C9AB4E0568AE7E9142 /* sfx_checkpoint.wav */,
+				7AB90D61599016172E272CA3 /* sfx_data_done.wav */,
+				F2060C91C9DF0DEA90B5AF32 /* sfx_mission_clear.wav */,
+				AC723B48F783FE5BFF25F139 /* sfx_mission_fail.wav */,
+				BF033F672B6FD553BD9D703F /* sfx_train_start.wav */,
+				5E331E97DC838D28098CFA94 /* sfx_train_stop.wav */,
+				EBC0C03458847B12A02BD88C /* sfx_warning.wav */,
+			);
+			path = Sounds;
+			sourceTree = "<group>";
+		};
+		B9340614599AB78F485950C7 = {
+			isa = PBXGroup;
+			children = (
+				F5B55F1F63638CB186C18919 /* AI Awakening */,
+				547D009064F7C3F13BEF3460 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		D1D0524B025E57AFFF263442 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				546F1C12A9595447CCF97A08 /* AIAwakeningApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		F5B55F1F63638CB186C18919 /* AI Awakening */ = {
+			isa = PBXGroup;
+			children = (
+				D1D0524B025E57AFFF263442 /* App */,
+				A1C86A29E589D48EC70B6A32 /* Models */,
+				1C22E2E5BDDBC63D373F4583 /* Engines */,
+				30D0393D07A583C9B0C93DB4 /* Managers */,
+				86B30826509D60ACFBFFFEC0 /* Components */,
+				38DF21AEF4612506D6BE5CBE /* Views */,
+				887A6F90336FF23D95C3914B /* Resources */,
+				74C0354F987B4FC0FDE2C044 /* Tests */,
+			);
+			path = "AI Awakening";
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5DED2D04DB49D4091162647E /* AIAwakeningTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E5A230C5C352779E4F6499D2 /* Build configuration list for PBXNativeTarget "AIAwakeningTests" */;
+			buildPhases = (
+				D09BB15ACB6CA15F8C89C458 /* Sources */,
+				248B5A02F63F99595BFF5B2D /* Frameworks */,
+				52394AD00436135AC129D966 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F26B96F3CCFC62A40F48D980 /* PBXTargetDependency */,
+			);
+			name = AIAwakeningTests;
+			productName = AIAwakeningTests;
+			productReference = B5A2BEBE86215B3F6D160426 /* AIAwakeningTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		E3435DDA2687639586BF0B70 /* AI Awakening */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5505F9AF814A7F0992DE2402 /* Build configuration list for PBXNativeTarget "AI Awakening" */;
+			buildPhases = (
+				1E4E02189D7B030815F3CED6 /* Sources */,
+				9E6665FD160EAB92EE863B00 /* Frameworks */,
+				A5D299DA246C639B4F87BE6C /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "AI Awakening";
+			productName = "AI Awakening";
+			productReference = 84337AD8D27FCD69AF2C4FC2 /* AI Awakening.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F1424A3701C5602F57292C1D /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					5DED2D04DB49D4091162647E = {
+						CreatedOnToolsVersion = 27.0;
+						TestTargetID = E3435DDA2687639586BF0B70;
+					};
+					E3435DDA2687639586BF0B70 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+				};
+			};
+			buildConfigurationList = 7EF2517A8FE63F4681EC5EEA /* Build configuration list for PBXProject "AI Awakening" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hant";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				"zh-Hant",
+				Base,
+			);
+			mainGroup = B9340614599AB78F485950C7;
+			productRefGroup = 547D009064F7C3F13BEF3460 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				E3435DDA2687639586BF0B70 /* AI Awakening */,
+				5DED2D04DB49D4091162647E /* AIAwakeningTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		52394AD00436135AC129D966 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A5D299DA246C639B4F87BE6C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				73A672A337BA7E90234F0116 /* Assets.xcassets in Resources */,
+				2B04581142D695F263028454 /* missions.json in Resources */,
+				A5EC89FDB81C980CB2BB5A6C /* bgm_lab.wav in Resources */,
+				BBA860BF123853B158A7A549 /* sfx_checkpoint.wav in Resources */,
+				C383341AA1BF0EACB8691A32 /* sfx_data_done.wav in Resources */,
+				89A4C4FFC08A1CF352B6B567 /* sfx_mission_clear.wav in Resources */,
+				A71D856452FC2D83FFAA2271 /* sfx_mission_fail.wav in Resources */,
+				C5D1ACCA123E75F43A23FBC1 /* sfx_train_start.wav in Resources */,
+				781F3ACC943A5298DAA6DC2C /* sfx_train_stop.wav in Resources */,
+				70DED82ABBC3983078BFBF04 /* sfx_warning.wav in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		1E4E02189D7B030815F3CED6 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6EE5518308FC85CF538AA396 /* AIAwakeningApp.swift in Sources */,
+				F2DB254CEAFB895CFE194007 /* Checkpoint.swift in Sources */,
+				3CB5FC6AC34DC67B3156DEDF /* DataSample.swift in Sources */,
+				5CBECD9E7ED9B67573F1F5C5 /* Dataset.swift in Sources */,
+				64291F75EEE5AACDD3CD275E /* EpochSnapshot.swift in Sources */,
+				8209667F2989CB416F1F6B1A /* ExperimentRecord.swift in Sources */,
+				FE9336A576925FAE3DA2E129 /* GamePhase.swift in Sources */,
+				A9F7EECB0717C4B6A648D7D3 /* GameState.swift in Sources */,
+				F59E5D33D311AFF4302BE460 /* Mission.swift in Sources */,
+				47559DCA30C8B507BE5E6199 /* ModelConfiguration.swift in Sources */,
+				3078E01E0DA194481D0A7D0F /* ScoreRecord.swift in Sources */,
+				E49B5AB30ABBF2AB29486B6C /* TrainingState.swift in Sources */,
+				DE6CCA9769A1F124532FD25A /* DatasetEngine.swift in Sources */,
+				0AB1791EF5A9EFB435D247FF /* DiagnosisEngine.swift in Sources */,
+				A04C4D7939CBEAE80CCC85DD /* EvaluationEngine.swift in Sources */,
+				21784834967F3C3E9122FDA3 /* MissionEngine.swift in Sources */,
+				AAFD696B8468045FF1EE12E3 /* PredictionEngine.swift in Sources */,
+				3FFC376C32DAB7BDD3BCFC68 /* RandomEngine.swift in Sources */,
+				08C37929E535596B66BBD1B8 /* ScoringEngine.swift in Sources */,
+				AC579B7B3B442287C2DCF9F8 /* TrainingSimulationEngine.swift in Sources */,
+				2B03DF3D3DAB43098EA46649 /* PersistenceManager.swift in Sources */,
+				ABE7459F0D2BFCB316F632EA /* ResourceManager.swift in Sources */,
+				137996B35FC52930005D5A73 /* SoundManager.swift in Sources */,
+				40D465179B805B0A528EC54C /* TrainingController.swift in Sources */,
+				A9D597899442A884812B92B7 /* ConfusionMatrixView.swift in Sources */,
+				441EC8931D031D7BC29652B8 /* DecisionBoundaryView.swift in Sources */,
+				324880179F9B1F0B8475A33D /* LossChartView.swift in Sources */,
+				1ABF32D8FECAC7813C9C69DE /* MetricCardView.swift in Sources */,
+				3B0EB6E5AD7E7FBFDDE40BF1 /* NailongStatusView.swift in Sources */,
+				C5086F0E209304914F6A855F /* ResourceBarView.swift in Sources */,
+				CDAFC5B4577BE3F4549C0316 /* DatasetView.swift in Sources */,
+				03F201D421AA4F0F25E2E591 /* EvaluationView.swift in Sources */,
+				4FE3DE1D2342F67EC66E2F96 /* ExperimentHistoryView.swift in Sources */,
+				BAF9C320487AAC178E7787D9 /* HomeView.swift in Sources */,
+				AE180AD0B15FC8E44E37FE79 /* LeaderboardView.swift in Sources */,
+				960837D185264B132B588970 /* MissionBriefingView.swift in Sources */,
+				52B60B908C0A6799CC3A7605 /* ModelSelectionView.swift in Sources */,
+				366B855276A25003C5EA33A4 /* ResearchDefenseView.swift in Sources */,
+				C7FD5B1745C3D698F73C1152 /* ResultView.swift in Sources */,
+				460A860732E04DBCD4FC81BC /* SettingsView.swift in Sources */,
+				C01060075FAC563CAD8BF980 /* TrainingConfigurationView.swift in Sources */,
+				43605F83C7D7D5D7CFD2B89B /* TrainingView.swift in Sources */,
+				65C2292249B14423773B186A /* TutorialView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D09BB15ACB6CA15F8C89C458 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				44BF682B36E9CF3B737D3F14 /* DatasetEngineTests.swift in Sources */,
+				F049C980663DB4D992F6A46C /* EvaluationEngineTests.swift in Sources */,
+				A1F6CB2F67F836B2ABF2177E /* GameStateTests.swift in Sources */,
+				345AC9D1DE4A5BD2FA2F0751 /* ScoringEngineTests.swift in Sources */,
+				D6F4A18112672D85BD0B41C2 /* SimulationEngineTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F26B96F3CCFC62A40F48D980 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E3435DDA2687639586BF0B70 /* AI Awakening */;
+			targetProxy = 323C3B257A357C9ED069C500 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		0CA0C15789DA1F0AA1D13903 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nailong.AIAwakeningTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AI Awakening.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/AI Awakening";
+			};
+			name = Debug;
+		};
+		3BC396F649FA0A5A668A8215 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 6.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		3C2040FA75B30C868EA1BF2B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		7654A2CA1ACEB0D75DA279AC /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = 398C8C2Q8L;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "AI Awakening";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nailong.AIAwakening;
+				PRODUCT_MODULE_NAME = AIAwakening;
+				PRODUCT_NAME = "AI Awakening";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		BC241CECC7E2956E9D9D80DE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nailong.AIAwakeningTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AI Awakening.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/AI Awakening";
+			};
+			name = Release;
+		};
+		EC73B63433F229E5CE5E0FDE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = 398C8C2Q8L;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "AI Awakening";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nailong.AIAwakening;
+				PRODUCT_MODULE_NAME = AIAwakening;
+				PRODUCT_NAME = "AI Awakening";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		5505F9AF814A7F0992DE2402 /* Build configuration list for PBXNativeTarget "AI Awakening" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EC73B63433F229E5CE5E0FDE /* Debug */,
+				7654A2CA1ACEB0D75DA279AC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7EF2517A8FE63F4681EC5EEA /* Build configuration list for PBXProject "AI Awakening" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3C2040FA75B30C868EA1BF2B /* Debug */,
+				3BC396F649FA0A5A668A8215 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E5A230C5C352779E4F6499D2 /* Build configuration list for PBXNativeTarget "AIAwakeningTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0CA0C15789DA1F0AA1D13903 /* Debug */,
+				BC241CECC7E2956E9D9D80DE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = F1424A3701C5602F57292C1D /* Project object */;
+}
