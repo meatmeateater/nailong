@@ -15,6 +15,19 @@ public struct ModelSelectionView: View {
                     compact: true
                 )
 
+                if gameState.currentMission.id == "ch0" {
+                    GuidedCoachBanner(
+                        stepTag: "新手導覽 2/5",
+                        title: "認識模型架構：為什麼先用線性模型？",
+                        bullets: [
+                            "模型架構決定 nailong 能畫出什麼形狀的邊界：Linear Classifier 只畫一條直線，參數少、算力只要 1.0x。",
+                            "本關任務是簡單的線性分布，一條直線就夠用；更複雜的 Neural Network（2.0x / 4.0x 算力）將在 Chapter 2 解鎖對照！"
+                        ],
+                        actionHint: "確認已選取「Linear Classifier」，點擊下方「下一步：設定超參數」。",
+                        tint: .indigo
+                    )
+                }
+
                 ForEach(ModelType.allCases, id: \.self) { model in
                     let isAllowed = gameState.currentMission.allowedModels.contains(model) || gameState.currentMission.mode == .sandbox
                     let isSelected = gameState.modelConfiguration.modelType == model

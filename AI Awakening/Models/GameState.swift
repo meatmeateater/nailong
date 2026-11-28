@@ -527,12 +527,8 @@ public final class GameState {
         if currentMission.timeLimitSeconds != nil && !isTimeExpired {
             startChallengeTimerIfNeeded()
         }
-        if currentMission.id == "ch0" {
-            prepareEpoch0Preview()
-            currentPhase = .training
-        } else {
-            currentPhase = .dataPreparation
-        }
+        prepareEpoch0Preview()
+        currentPhase = .dataPreparation
     }
 
     // MARK: - Sandbox Custom Dataset Regeneration
@@ -723,7 +719,7 @@ public final class GameState {
         }
         guard currentMission.allowedModels.contains(modelType) || currentMission.mode == .sandbox else { return }
         modelConfiguration.modelType = modelType
-        if currentMission.id == "ch2" || currentMission.id == "ch0" {
+        if currentMission.id == "ch2" {
             modelConfiguration.learningRate = modelType.baseLearningRate
         }
         SoundManager.shared.triggerSelectionHaptic()

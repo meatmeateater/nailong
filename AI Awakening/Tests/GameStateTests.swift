@@ -420,10 +420,14 @@ final class GameStateTests: XCTestCase {
         XCTAssertFalse(gs.isMissionUnlocked(ch1))
         XCTAssertFalse(gs.startNewGame(mission: ch1))
 
-        // Play Chapter 0 and fail Research Defense (< 60%) -> Chapter 1 stays locked
+        // Play Chapter 0 completely (2 contrast runs) and fail Research Defense (< 60%) -> Chapter 1 stays locked
         gs.startNewGame(mission: ch0, customSessionSeed: 100)
         gs.setTrainingSpeed(.x4)
-        gs.modelConfiguration.epochs = 10
+        gs.startTraining()
+        try await waitForTrainingToFinish(gs)
+        gs.replaySameExperiment(goTo: .configuration)
+        gs.modelConfiguration.learningRate = 0.03
+        gs.modelConfiguration.epochs = 20
         gs.startTraining()
         try await waitForTrainingToFinish(gs)
         XCTAssertTrue(gs.submitForFinalTesting())
@@ -433,10 +437,14 @@ final class GameStateTests: XCTestCase {
         XCTAssertFalse(gs.finalScore!.isPassed)
         XCTAssertFalse(gs.isMissionUnlocked(ch1))
 
-        // Replay fresh Chapter 0 and pass Research Defense (>= 60%) -> Chapter 1 unlocks!
+        // Replay fresh Chapter 0 (2 contrast runs) and pass Research Defense (>= 60%) -> Chapter 1 unlocks!
         gs.startNewGame(mission: ch0, customSessionSeed: 101)
         gs.setTrainingSpeed(.x4)
-        gs.modelConfiguration.epochs = 15
+        gs.startTraining()
+        try await waitForTrainingToFinish(gs)
+        gs.replaySameExperiment(goTo: .configuration)
+        gs.modelConfiguration.learningRate = 0.03
+        gs.modelConfiguration.epochs = 20
         gs.startTraining()
         try await waitForTrainingToFinish(gs)
         XCTAssertTrue(gs.submitForFinalTesting())
@@ -444,6 +452,80 @@ final class GameStateTests: XCTestCase {
         gs.finalizeMissionResult()
         XCTAssertTrue(gs.finalScore!.isPassed)
         XCTAssertTrue(gs.isMissionUnlocked(ch1))
+    }
+
+    func testChapter0GuidedOnboardingRequiresTwoParameterContrastRunsAndUsesBeginnerDefenseQuestions() async throws {
+        let gs = makeIsolatedGameState()
+        defer { gs.exitGameFlow() }
+        let ch0 = gs.missions.first { $0.id == "ch0" }!
+
+        XCTAssertEqual(ch0.unlockedHyperparams, [.learningRate, .epochs, .batchSize])
+        XCTAssertEqual(ch0.defaultConfiguration.learningRate, 0.001, accuracy: 1e-9)
+        XCTAssertEqual(ch0.defaultConfiguration.epochs, 5)
+        XCTAssertEqual(ch0.minExperimentsRequired, 2)
+
+        // Two identical runs fail Ch0 contrast requirement even if tuned directly
+        XCTAssertTrue(gs.startNewGame(mission: ch0, customSessionSeed: 10001))
+        gs.beginMissionFromBriefing()
+        XCTAssertEqual(gs.currentPhase, .dataPreparation)
+        gs.setTrainingSpeed(.x4)
+        gs.modelConfiguration.learningRate = 0.03
+        gs.modelConfiguration.epochs = 20
+        gs.startTraining()
+        try await waitForTrainingToFinish(gs)
+        gs.replaySameExperiment(goTo: .configuration)
+        gs.startTraining()
+        try await waitForTrainingToFinish(gs)
+        XCTAssertTrue(gs.submitForFinalTesting())
+        answerDefense(gs, targetCorrectRatio: 1.0)
+        gs.finalizeMissionResult()
+        XCTAssertFalse(gs.finalScore!.isPassed)
+        XCTAssertFalse(gs.requirementChecks.first(where: { $0.id == "req_ch0_param_contrast" })?.isMet ?? true)
+
+        // Authentic Ch0 progressive flow: slow default -> Replay with tuned params -> passes cleanly
+        XCTAssertTrue(gs.startNewGame(mission: ch0, customSessionSeed: 10001))
+        gs.beginMissionFromBriefing()
+        XCTAssertEqual(gs.currentPhase, .dataPreparation)
+        gs.setTrainingSpeed(.x4)
+        gs.startTraining()
+        try await waitForTrainingToFinish(gs)
+        XCTAssertLessThan(gs.activeEvaluationCheckpoint?.validationMetrics.accuracy ?? 1.0, 0.80)
+
+        gs.replaySameExperiment(goTo: .configuration)
+        gs.modelConfiguration.learningRate = 0.03
+        gs.modelConfiguration.epochs = 20
+        gs.startTraining()
+        try await waitForTrainingToFinish(gs)
+        XCTAssertTrue(gs.submitForFinalTesting())
+
+        gs.startResearchDefense()
+        XCTAssertEqual(gs.defenseQuestions.count, 5)
+        XCTAssertTrue(gs.defenseQuestions.allSatisfy { $0.id.hasPrefix("def_ch0_") })
+        let ch0DefenseBlob = gs.defenseQuestions
+            .map { ([$0.prompt, $0.explanation] + $0.options).joined(separator: " ") }
+            .joined(separator: " ")
+        XCTAssertFalse(ch0DefenseBlob.contains("Distribution Shift"))
+        XCTAssertFalse(ch0DefenseBlob.contains("Data Leakage"))
+        XCTAssertFalse(ch0DefenseBlob.contains("Threshold"))
+        XCTAssertFalse(ch0DefenseBlob.contains("Overfitting"))
+
+        // Deterministic shuffling across chapters 0..6 places correct answers across multiple option slots
+        var collectedCorrectIndices: [Int] = []
+        for id in ["ch0", "ch1", "ch2", "ch3", "ch4", "ch5", "ch6"] {
+            let m = gs.missions.first { $0.id == id }!
+            let qA = MissionEngine.generateDefenseQuestions(mission: m, experiments: [], dataset: gs.currentDataset, healthReport: gs.datasetHealth, testMetrics: gs.testMetrics)
+            let qB = MissionEngine.generateDefenseQuestions(mission: m, experiments: [], dataset: gs.currentDataset, healthReport: gs.datasetHealth, testMetrics: gs.testMetrics)
+            XCTAssertEqual(qA, qB)
+            collectedCorrectIndices.append(contentsOf: qA.map(\.correctIndex))
+        }
+        XCTAssertGreaterThanOrEqual(Set(collectedCorrectIndices).count, 3)
+
+        for q in gs.defenseQuestions {
+            gs.selectDefenseAnswer(questionID: q.id, optionIndex: q.correctIndex)
+        }
+        gs.finalizeMissionResult()
+        XCTAssertTrue(gs.requirementChecks.first(where: { $0.id == "req_ch0_param_contrast" })?.isMet == true)
+        XCTAssertTrue(gs.finalScore!.isPassed)
     }
 
     // MARK: - Full Campaign (Chapters 0–6) + Challenge & Sandbox Solvability Verification
@@ -467,9 +549,16 @@ final class GameStateTests: XCTestCase {
             print("[CAMPAIGN_SOLVABILITY] \(tag) passed=\(score?.isPassed ?? false) score=\(pts) valAcc=\(valAcc) testAcc=\(acc) recall=\(rec) precision=\(prec) f1=\(f1) exps=\(gs.sessionExperiments.count) computeSpent=\(computeSpent)")
         }
 
-        // Chapter 0: Hello, nailong
+        // Chapter 0: Hello, nailong (complete 2-run parameter contrast guided onboarding)
         let ch0 = gs.missions.first { $0.id == "ch0" }!
         XCTAssertTrue(gs.startNewGame(mission: ch0, customSessionSeed: 10001))
+        gs.beginMissionFromBriefing()
+        XCTAssertEqual(gs.currentPhase, .dataPreparation)
+        gs.startTraining()
+        try await waitForTrainingToFinish(gs)
+        gs.replaySameExperiment(goTo: .configuration)
+        gs.modelConfiguration.learningRate = 0.03
+        gs.modelConfiguration.epochs = 20
         gs.startTraining()
         try await waitForTrainingToFinish(gs)
         XCTAssertTrue(gs.submitForFinalTesting())

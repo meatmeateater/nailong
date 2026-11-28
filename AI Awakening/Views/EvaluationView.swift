@@ -59,6 +59,10 @@ public struct EvaluationView: View {
             // Checkpoint Roles Summary (P1-7)
             checkpointRolesSummaryCard
 
+            if gameState.currentMission.id == "ch0" {
+                chapter0ValidationCoach(valAccuracy: val.accuracy ?? 0.0)
+            }
+
             if isStale && !gameState.isTimeExpired {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
@@ -236,6 +240,52 @@ public struct EvaluationView: View {
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    @ViewBuilder
+    private func chapter0ValidationCoach(valAccuracy: Double) -> some View {
+        let uniqueConfigCount: Int = {
+            var unique: [ModelConfiguration] = []
+            for exp in gameState.sessionExperiments where !unique.contains(exp.configuration) {
+                unique.append(exp.configuration)
+            }
+            return unique.count
+        }()
+
+        if gameState.sessionExperiments.count < 2 || uniqueConfigCount < 2 {
+            GuidedCoachBanner(
+                stepTag: "新手導覽 5/5・對照第 1/2 次",
+                title: valAccuracy < 0.85 ? "你看！參數設太慢時模型真的學不會" : "已完成第 1 組參數，現在換第 2 組對照看看",
+                bullets: [
+                    String(format: "目前 Validation Accuracy 為 %.1f%%，這是因為剛才的設定每次邁步幅與訓練輪數不足（或配置尚未比較）。", valAccuracy * 100),
+                    "真正的工程師不會盲猜：我們保留完全相同的資料與 Seed，只調整超參數再跑一次，就能親眼看見差距！"
+                ],
+                actionHint: "點擊下方「Replay Same Experiment（保留資料與 Seed 對照實驗）」，把 LR 調成 0.03、Epochs 調成 20 再試一次。",
+                tint: .orange
+            )
+        } else if valAccuracy >= 0.85 {
+            GuidedCoachBanner(
+                stepTag: "新手導覽 5/5・對照完成",
+                title: "太棒了！你親眼見證了超參數如何改變表現",
+                bullets: [
+                    String(format: "Validation Accuracy 已提升至 %.1f%%（目標 ≥ 85%%），且已完成 %d 組不同配置對照！", valAccuracy * 100, uniqueConfigCount),
+                    "按下「提交最終測試」就會打開全程隔離的 Test Dataset（考完即鎖定提交模型，防止偷看期末考重調參數作弊）。"
+                ],
+                actionHint: "可以點擊「提交最終測試」完成本關，或先免費按「Replay」把 LR 拉到 1.0 體驗震盪發散！",
+                tint: .green
+            )
+        } else {
+            GuidedCoachBanner(
+                stepTag: "新手導覽 5/5・繼續調校",
+                title: "已累積 \(uniqueConfigCount) 組配置，再試試調高 LR 或 Epochs",
+                bullets: [
+                    String(format: "目前 Validation Accuracy 為 %.1f%%（需 ≥ 85%% 才算達標）。", valAccuracy * 100),
+                    "若原本 LR 太小（≤ 0.003）或 Epochs ≤ 10，會還沒走到收斂點；若 LR ≥ 0.3 則可能步幅過大產生震盪。"
+                ],
+                actionHint: "建議按下方「Replay Same Experiment」，將 LR 設為 0.03、Epochs 設為 20 再跑一次！",
+                tint: .orange
+            )
+        }
     }
 
     // MARK: - 2. Diagnosis Phase (Section 16: Player guesses before revealing label)

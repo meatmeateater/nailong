@@ -70,7 +70,7 @@ public struct MissionBriefingView: View {
                 Button {
                     gameState.beginMissionFromBriefing()
                 } label: {
-                    Text(gameState.currentMission.id == "ch0" ? "前往觀察未訓練 nailong" : "進入資料處理室 (Data Lab)")
+                    Text(gameState.currentMission.id == "ch0" ? "開始新手導覽：進入資料處理室" : "進入資料處理室 (Data Lab)")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)

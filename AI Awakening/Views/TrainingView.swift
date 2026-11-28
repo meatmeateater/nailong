@@ -23,6 +23,20 @@ public struct TrainingView: View {
                     compact: true
                 )
 
+                if gameState.currentMission.id == "ch0" {
+                    GuidedCoachBanner(
+                        stepTag: "新手導覽 4/5",
+                        title: isUntrainedPreview ? "先看看 Epoch 0：完全還沒學過的樣子" : "讀懂 Loss、Accuracy 與即時決策邊界",
+                        bullets: [
+                            "Epoch 0 是完全還沒訓練的狀態：直線幾乎隨機亂放，Loss 高、Accuracy 接近亂猜（~50%）。",
+                            "Loss 衡量「預測機率錯得有多離譜」（越低越好）；Accuracy 是「分對類別的比例」（越高越好）。",
+                            "右上角可切換 4x 加速，觀察每次更新如何把直線往正確分界推進。"
+                        ],
+                        actionHint: isUntrainedPreview ? "看清 Epoch 0 的線與分數後，按下「啟動模型訓練 (Start Training)」。" : nil,
+                        tint: .blue
+                    )
+                }
+
                 // Progress & Speed Controls
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {

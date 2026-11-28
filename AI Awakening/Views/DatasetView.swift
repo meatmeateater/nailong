@@ -40,6 +40,21 @@ public struct DatasetView: View {
                     warningsCard(health)
                 }
 
+                // Chapter 0 Beginner Coach
+                if gameState.currentMission.id == "ch0" {
+                    GuidedCoachBanner(
+                        stepTag: "新手導覽 1/5",
+                        title: "認識資料三切分 (Train / Val / Test)",
+                        bullets: [
+                            "Training（課本練習題）：真正用來讓 nailong 學習分類邊界的訓練資料。",
+                            "Validation（模擬考）：訓練結束後用來驗收表現、決定要不要調參數重練的考卷。",
+                            "Test（保密期末考）：全程隱藏標註與點位，只有按「提交最終測試」後才會一次打開評分。"
+                        ],
+                        actionHint: "這關資料已預先清理並分割（免費無消耗）。你可切換上方切分比例體驗筆數變化，或直接點最下方「下一步：認識模型架構」。",
+                        tint: .teal
+                    )
+                }
+
                 // Sandbox Custom Generator
                 if gameState.currentMission.mode == .sandbox {
                     sandboxGeneratorCard
@@ -74,7 +89,9 @@ public struct DatasetView: View {
 
                 // Next Step CTA
                 Button {
-                    if gameState.currentMission.isModelLocked {
+                    if gameState.currentMission.id == "ch0" {
+                        gameState.navigate(to: .modelSelection)
+                    } else if gameState.currentMission.isModelLocked {
                         if gameState.currentMission.isHyperparamLocked {
                             gameState.prepareEpoch0Preview()
                             gameState.navigate(to: .training)
@@ -85,7 +102,11 @@ public struct DatasetView: View {
                         gameState.navigate(to: .modelSelection)
                     }
                 } label: {
-                    Text(gameState.currentMission.isModelLocked ? "下一步：模型超參數／訓練" : "下一步：選擇模型架構")
+                    Text(
+                        gameState.currentMission.id == "ch0"
+                            ? "下一步：認識模型架構"
+                            : (gameState.currentMission.isModelLocked ? "下一步：模型超參數／訓練" : "下一步：選擇模型架構")
+                    )
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)

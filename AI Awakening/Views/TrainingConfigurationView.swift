@@ -14,6 +14,10 @@ public struct TrainingConfigurationView: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if mission.id == "ch0" {
+                    chapter0CoachBanner
+                }
+
                 modelSummaryBanner
 
                 if allowAll || unlocked.contains(.learningRate) || !mission.isHyperparamLocked {
@@ -76,6 +80,10 @@ public struct TrainingConfigurationView: View {
                     }
                     .padding(12)
                     .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+                }
+
+                if mission.id == "ch0" || mission.id == "ch3" {
+                    liveParameterInteractionCard
                 }
 
                 costEstimationCard
@@ -179,5 +187,92 @@ public struct TrainingConfigurationView: View {
 
     private func formatLR(_ lr: Double) -> String {
         lr < 0.001 ? String(format: "%.4f", lr) : (lr < 0.01 ? String(format: "%.3f", lr) : String(format: "%.2f", lr))
+    }
+
+    @ViewBuilder
+    private var chapter0CoachBanner: some View {
+        let expCount = gameState.sessionExperiments.count
+        let lastValAcc = gameState.sessionExperiments.last?.restoredCheckpoint.validationMetrics.accuracy ?? 0.0
+        if expCount == 0 {
+            GuidedCoachBanner(
+                stepTag: "新手導覽 3/5・第 1 次實驗",
+                title: "故意先用「超慢預設參數」體驗一次",
+                bullets: [
+                    "這關免費開放了最關鍵的三個旋鈕：Learning Rate（每步幅度）、Epochs（訓練輪數）與 Batch Size（每批樣本數）。",
+                    "我們故意把起點設為很慢的 LR = 0.001、Epochs = 5：先不用改它，直接跑一次看看 nailong 為什麼學不動！"
+                ],
+                actionHint: "保持目前預設參數，直接點擊下方「開始訓練 nailong」建立第 1 組對照基準。",
+                tint: .teal
+            )
+        } else if lastValAcc < 0.85 {
+            GuidedCoachBanner(
+                stepTag: "新手導覽 3/5・第 2 次對照",
+                title: "現在調高參數，體驗正確設定的威力！",
+                bullets: [
+                    "剛才 LR 太小 + Epochs 太少，所以 nailong 還沒走完就停下來了。",
+                    "試著把 Learning Rate 調成 0.03（基準推薦值）、Epochs 調成 20，再觀察下方的「參數即時連動解析」卡片變化！"
+                ],
+                actionHint: "調高 LR 至 0.03、Epochs 至 20 後，點擊「開始訓練 nailong」進行第 2 組對照實驗。",
+                tint: .orange
+            )
+        } else {
+            GuidedCoachBanner(
+                stepTag: "新手導覽 3/5・進階探索",
+                title: "自由對照任意參數組合",
+                bullets: [
+                    "你也可以把 LR 拉到 0.3 或 1.0 免費體會「步幅太大來回震盪」，或把 Batch Size 從 64 改到 8 觀察預估 Compute Units 如何跳升！"
+                ],
+                actionHint: "選定你想測試的參數組合後，點擊「開始訓練 nailong」。",
+                tint: .indigo
+            )
+        }
+    }
+
+    private var liveParameterInteractionCard: some View {
+        let cfg = gameState.modelConfiguration
+        let refLR = cfg.modelType.baseLearningRate
+        let ratio = cfg.learningRate / max(1e-9, refLR)
+        let trainN = max(1, gameState.currentDataset.effectiveTrainingSamples.count)
+        let updatesPerEpoch = Int(ceil(Double(trainN) / Double(max(1, cfg.batchSize))))
+
+        let lrEpochsHint: String = {
+            if ratio < 0.2 {
+                if cfg.epochs <= 10 {
+                    return "LR (\(formatLR(cfg.learningRate))) 遠小於基準值 \(formatLR(refLR))，又只跑 \(cfg.epochs) 輪：總推進距離太短，Loss 幾乎降不動、會明顯 Underfitting。"
+                }
+                return "LR (\(formatLR(cfg.learningRate))) 偏小、每步走很慢，必須靠較多 Epochs (\(cfg.epochs)) 慢慢彌補，整體速度較拖沓。"
+            } else if ratio >= 3.0 {
+                return "LR (\(formatLR(cfg.learningRate))) 遠高於基準值 \(formatLR(refLR))（\(String(format: "%.1fx", ratio))）：步幅過大容易跨過最佳線性邊界，訓練曲線會劇烈震盪甚至提前發散！"
+            } else {
+                if cfg.epochs < 10 {
+                    return "LR (\(formatLR(cfg.learningRate))) 接近基準值很合適，但 \(cfg.epochs) Epochs 輪數較短，建議設 10–20 Epochs 讓邊界充分對齊。"
+                }
+                return "LR (\(formatLR(cfg.learningRate))) 與 \(cfg.epochs) Epochs 搭配良好：步幅穩健且輪數充足，能平滑收斂到高準確率。"
+            }
+        }()
+
+        let batchHint: String = {
+            if cfg.batchSize <= 8 {
+                return "Batch = \(cfg.batchSize)：每輪要更新 \(updatesPerEpoch) 次，推進細緻但單批雜訊波動較大，每輪 CU 成本也最高（\(gameState.estimatedEpochCost) CU/Epoch）。"
+            } else if cfg.batchSize >= 32 {
+                return "Batch = \(cfg.batchSize)：每輪只更新 \(updatesPerEpoch) 次，曲線平穩又最省算力（\(gameState.estimatedEpochCost) CU/Epoch），但單輪推進較少、常需更多 Epochs。"
+            }
+            return "Batch = \(cfg.batchSize)：每輪執行 \(updatesPerEpoch) 次更新（\(gameState.estimatedEpochCost) CU/Epoch），兼具穩定性與更新效率。"
+        }()
+
+        return VStack(alignment: .leading, spacing: 6) {
+            Label("參數如何互相影響（即時連動解析）", systemImage: "slider.horizontal.below.rectangle")
+                .font(.subheadline.bold())
+                .foregroundStyle(.indigo)
+            Text("• LR × Epochs：\(lrEpochsHint)")
+                .font(.caption)
+                .foregroundStyle(.primary)
+            Text("• Batch Size × 算力／波動：\(batchHint)")
+                .font(.caption)
+                .foregroundStyle(.primary)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.indigo.opacity(0.09), in: RoundedRectangle(cornerRadius: 14))
     }
 }

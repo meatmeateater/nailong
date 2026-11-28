@@ -183,3 +183,73 @@ public struct NailongStatusView: View {
         }
     }
 }
+
+/// Progressive-learning guided card displayed prominently in Chapter 0 (and starter guidance)
+/// to explain each ML workflow stage and parameter interaction in plain terms.
+public struct GuidedCoachBanner: View {
+    public let stepTag: String
+    public let title: String
+    public let bullets: [String]
+    public var actionHint: String?
+    public var tint: Color = .teal
+
+    public init(
+        stepTag: String,
+        title: String,
+        bullets: [String],
+        actionHint: String? = nil,
+        tint: Color = .teal
+    ) {
+        self.stepTag = stepTag
+        self.title = title
+        self.bullets = bullets
+        self.actionHint = actionHint
+        self.tint = tint
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text(stepTag)
+                    .font(.caption2.bold())
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(tint, in: Capsule())
+                    .foregroundStyle(.white)
+                Text(title)
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.primary)
+            }
+
+            ForEach(bullets, id: \.self) { line in
+                HStack(alignment: .top, spacing: 6) {
+                    Text("•")
+                        .font(.caption.bold())
+                        .foregroundStyle(tint)
+                    Text(line)
+                        .font(.caption)
+                        .foregroundStyle(.primary)
+                }
+            }
+
+            if let actionHint {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "hand.point.right.fill")
+                        .font(.caption)
+                        .foregroundStyle(tint)
+                    Text(actionHint)
+                        .font(.caption.bold())
+                        .foregroundStyle(tint)
+                }
+                .padding(.top, 2)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(tint.opacity(0.30), lineWidth: 1)
+        )
+    }
+}
