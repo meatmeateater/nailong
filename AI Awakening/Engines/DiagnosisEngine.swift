@@ -68,50 +68,69 @@ public enum DiagnosisEngine {
             ))
         }
 
-        // 4. Overfitting (curve trajectory + memorization + gap, never gap alone!)
-        let minValLossEpoch = snapshots.min(by: { $0.validationLoss < $1.validationLoss })
-        let valLossRebounded = (minValLossEpoch.map { valLoss - $0.validationLoss > 0.04 && $0.epoch < finalCheckpoint.epoch } ?? false)
-        let significantMemorization = finalState.m >= 0.25 && (accGap >= 0.07 || lossGap >= 0.12 || valLossRebounded)
+        // 4. Overfitting (curve trajectory + memorization + gap, never gap alone; never for Linear Classifier)
+        if configuration.modelType != .linearClassifier {
+            let minValLossEpoch = snapshots.min(by: { $0.validationLoss < $1.validationLoss })
+            let valLossRebounded = (minValLossEpoch.map { valLoss - $0.validationLoss > 0.04 && $0.epoch < finalCheckpoint.epoch } ?? false)
+            let significantMemorization = finalState.m >= 0.25 && (accGap >= 0.07 || lossGap >= 0.12 || valLossRebounded)
 
-        if significantMemorization || (valLossRebounded && trainLoss < valLoss - 0.08) {
-            var evidence: [String] = [
-                "Training Loss 降至 \(String(format: "%.3f", trainLoss))，但 Validation Loss 為 \(String(format: "%.3f", valLoss))",
-                "Training / Validation Accuracy 落差為 \(String(format: "%.1f%%", accGap * 100))"
-            ]
-            if let bestEpoch = minValLossEpoch {
-                evidence.append("Validation Loss 在 Epoch \(bestEpoch.epoch) 達到最低點 \(String(format: "%.3f", bestEpoch.validationLoss)) 後開始回升")
-            }
-            findings.append(DiagnosisFinding(
-                category: .overfitting,
-                severity: .warning,
-                title: DiagnosisCategory.overfitting.displayTitle,
-                explanation: "模型在小樣本或含雜訊的訓練資料上開始死記硬背特定樣本（甚至包含錯誤標註），導致訓練指標極佳但對未見過的驗證資料泛化能力下降。",
-                evidence: evidence,
-                suggestedActions: [
-                    "提高 Regularization（例如 0.1 或 0.5）",
-                    "開啟 Early Stopping 保留最佳 Checkpoint",
-                    "蒐集更多乾淨資料、檢查標註錯誤，或改用較低容量的模型"
+            if significantMemorization || (valLossRebounded && trainLoss < valLoss - 0.08) {
+                var evidence: [String] = [
+                    "Training Loss 降至 \(String(format: "%.3f", trainLoss))，但 Validation Loss 為 \(String(format: "%.3f", valLoss))",
+                    "Training / Validation Accuracy 落差為 \(String(format: "%.1f%%", accGap * 100))"
                 ]
-            ))
+                if let bestEpoch = minValLossEpoch {
+                    evidence.append("Validation Loss 在 Epoch \(bestEpoch.epoch) 達到最低點 \(String(format: "%.3f", bestEpoch.validationLoss)) 後開始回升")
+                }
+                findings.append(DiagnosisFinding(
+                    category: .overfitting,
+                    severity: .warning,
+                    title: DiagnosisCategory.overfitting.displayTitle,
+                    explanation: "高容量模型在小樣本或含雜訊的訓練資料上開始死記硬背訓練樣本（甚至包含錯誤標註），導致訓練指標極佳但對未見過的驗證資料泛化能力下降。",
+                    evidence: evidence,
+                    suggestedActions: [
+                        "提高 Regularization（例如 0.5 或 1.0）",
+                        "開啟 Early Stopping 保留最佳 Checkpoint",
+                        "蒐集更多乾淨資料、檢查標註錯誤，或改用較低容量的模型"
+                    ]
+                ))
+            }
         }
 
-        // 5. Insufficient Capacity vs Underfitting vs Slow Convergence
-        // Explicitly obey Section 6.6: never judge underfitting from low accuracy alone!
+        // 5. Severe Label Noise / Insufficient Training Signal
+        let predState = finalCheckpoint.predictionState
+        let weakSignal = abs(predState.empiricalLinearStrength) < 0.15 && abs(predState.empiricalXorStrength) < 0.15
+        if weakSignal && !dataset.effectiveTrainingSamples.isEmpty && configuration.modelType != .linearClassifier || (weakSignal && dataset.isLinearTask) {
+            if dataset.trainingNoiseRatio >= 0.35 || healthReport.trainingCount < 12 {
+                findings.append(DiagnosisFinding(
+                    category: .labelNoise,
+                    severity: .warning,
+                    title: DiagnosisCategory.labelNoise.displayTitle,
+                    explanation: "Training Set 中有效分類訊號極微弱（可能因大量錯誤／隨機標註或有效樣本過少），模型無法從訓練資料歸納出可泛化至驗證集的規則。",
+                    evidence: [
+                        "Training 有效樣本數：\(healthReport.trainingCount) 筆",
+                        "Validation Accuracy：\(String(format: "%.1f%%", valAcc * 100))（接近無規律基線）"
+                    ],
+                    suggestedActions: ["回到資料室檢查與修正錯誤標註", "蒐集更多高品質訓練資料"]
+                ))
+            }
+        }
+
+        // 6. Insufficient Capacity vs Underfitting vs Slow Convergence
         let capacityRestricted = !dataset.isLinearTask && configuration.modelType == .linearClassifier
         if capacityRestricted {
             findings.append(DiagnosisFinding(
                 category: .insufficientCapacity,
                 severity: .warning,
                 title: DiagnosisCategory.insufficientCapacity.displayTitle,
-                explanation: "目前任務為非線性 XOR 分布，但選用了僅能畫出單一直線的 Linear Classifier，受限於結構表達能力而無法貼合對角分類邊界。",
+                explanation: "目前任務為非線性 XOR 分布，但選用了僅能表示單一線性超平面的 Linear Classifier（z = wₓx + wᵧy + b），受限於模型容量而無法切分對角象限。",
                 evidence: [
-                    "Training Accuracy \(String(format: "%.1f%%", trainAcc * 100)) 與 Validation Accuracy \(String(format: "%.1f%%", valAcc * 100)) 同步偏低",
-                    "Linear Classifier 非線性適配係數 F = 0.35"
+                    "Training Accuracy \(String(format: "%.1f%%", trainAcc * 100)) 與 Validation Accuracy \(String(format: "%.1f%%", valAcc * 100)) 同步受限",
+                    "Linear Classifier 僅具單一線性決策邊界，非線性適配係數 F = 0.35"
                 ],
                 suggestedActions: ["切換至 Small Neural Network 或 Large Neural Network"]
             ))
         } else if trainAcc < 0.78 && valAcc < 0.78 {
-            // Differentiate causal reasons for poor performance on both train & validation
             if finalState.q < 0.55 && !finalState.isUnstable {
                 findings.append(DiagnosisFinding(
                     category: .slowConvergence,
@@ -146,7 +165,7 @@ public enum DiagnosisEngine {
             }
         }
 
-        // 6. Class Imbalance Blind Spot
+        // 7. Class Imbalance Blind Spot
         let valPos = healthReport.validationPositiveCount
         let valNeg = healthReport.validationNegativeCount
         let isImbalanced = valPos > 0 && valNeg > 0 && (Double(min(valPos, valNeg)) / Double(valPos + valNeg) <= 0.20)
@@ -170,7 +189,7 @@ public enum DiagnosisEngine {
             }
         }
 
-        // 7. Healthy state if no critical or warning findings
+        // 8. Healthy state if no critical or warning findings
         if findings.isEmpty {
             findings.append(DiagnosisFinding(
                 category: .healthy,
@@ -186,6 +205,35 @@ public enum DiagnosisEngine {
         }
 
         return findings
+    }
+
+    // MARK: - Controlled-Variable Experiment Verification (P2-11)
+
+    public static func analyzeControlledExperiments(in experiments: [ExperimentRecord]) -> (validPairCount: Int, summary: String) {
+        guard experiments.count >= 2 else {
+            return (0, "目前僅完成 \(experiments.count) 次實驗，尚無法構成控制變因對照。")
+        }
+
+        var validPairs = 0
+        var latestPairNote = ""
+        for i in 0..<experiments.count {
+            for j in (i + 1)..<experiments.count {
+                let cmp = ExperimentRecord.compareControlledVariables(base: experiments[i], candidate: experiments[j])
+                if cmp.isControlledSingleOrDataExperiment {
+                    validPairs += 1
+                    latestPairNote = "實驗 #\(experiments[i].experimentNumber) vs #\(experiments[j].experimentNumber)：\(cmp.summary)"
+                }
+            }
+        }
+
+        if validPairs > 0 {
+            return (validPairs, latestPairNote)
+        }
+        return (0, "已完成 \(experiments.count) 次實驗，但設定與資料完全重複或同時變動過多因子，尚未形成有效的控制變因對照。")
+    }
+
+    public static func hasValidControlledExperimentPair(in experiments: [ExperimentRecord]) -> Bool {
+        analyzeControlledExperiments(in: experiments).validPairCount > 0
     }
 
     /// Infers the visual nailong mood strictly from current simulation & checkpoint state (Section 16).

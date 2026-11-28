@@ -2,7 +2,7 @@ import Foundation
 
 /// Asynchronous epoch-by-epoch training orchestrator (Section 15.3).
 /// Guarantees unique `RunID`, non-blocking background computation, clean cancellation,
-/// and zero compute deduction while paused.
+/// zero compute deduction while paused, and consistent Decision Boundary on every stop reason.
 @MainActor
 public final class TrainingController {
     public private(set) var activeRunID: UUID?
@@ -26,11 +26,12 @@ public final class TrainingController {
         public let canSpendCompute: @MainActor (Int) -> Bool
         public let onEpoch0: @MainActor (UUID, TrainingState, EpochSnapshot, Checkpoint) -> Void
         public let onEpochStep: @MainActor (UUID, TrainingSimulationEngine.StepOutput) -> Bool
-        public let onFinished: @MainActor (UUID, TrainingStopReason) -> Void
+        public let onFinished: @MainActor (UUID, TrainingStopReason, Checkpoint?, Checkpoint?, Int) -> Void
     }
 
     private var currentState: TrainingState?
     private var currentSnapshots: [EpochSnapshot] = []
+    private var lastExecutedCheckpoint: Checkpoint?
     private var currentBestCheckpoint: Checkpoint?
     private var currentComputeUsed: Int = 0
     private var currentContext: ContextSnapshot?
@@ -45,7 +46,7 @@ public final class TrainingController {
         canSpendCompute: @escaping @MainActor (Int) -> Bool,
         onEpoch0: @escaping @MainActor (UUID, TrainingState, EpochSnapshot, Checkpoint) -> Void,
         onEpochStep: @escaping @MainActor (UUID, TrainingSimulationEngine.StepOutput) -> Bool,
-        onFinished: @escaping @MainActor (UUID, TrainingStopReason) -> Void
+        onFinished: @escaping @MainActor (UUID, TrainingStopReason, Checkpoint?, Checkpoint?, Int) -> Void
     ) {
         cancel()
 
@@ -62,6 +63,7 @@ public final class TrainingController {
         )
         currentState = initial.state
         currentSnapshots = [initial.epoch0Snapshot]
+        lastExecutedCheckpoint = initial.epoch0Checkpoint
         currentBestCheckpoint = initial.epoch0Checkpoint
         currentComputeUsed = 0
         currentContext = ContextSnapshot(
@@ -125,15 +127,28 @@ public final class TrainingController {
         )
     }
 
-    /// Stops training early at the player's request and evaluates the current model.
+    /// Stops training early at the player's request and ensures fresh Decision Boundary consistency (P1-8).
     public func stopEarlyAndEvaluate() {
+        finishExternally(reason: .stoppedByUser)
+    }
+
+    /// Stops active or paused training immediately when Challenge Timer reaches zero (P1-9).
+    public func stopForTimeExpired() {
+        finishExternally(reason: .stoppedByUser)
+    }
+
+    private func finishExternally(reason: TrainingStopReason) {
         guard let runID = activeRunID, let ctx = currentContext else { return }
         trainingTask?.cancel()
         trainingTask = nil
         isRunning = false
         isPaused = false
         activeRunID = nil
-        ctx.onFinished(runID, .stoppedByUser)
+
+        let ensuredLast = lastExecutedCheckpoint.map { PredictionEngine.ensureFreshDecisionBoundary(for: $0) }
+        let ensuredBest = currentBestCheckpoint.map { PredictionEngine.ensureFreshDecisionBoundary(for: $0) }
+        let totalUsed = currentComputeUsed
+        ctx.onFinished(runID, reason, ensuredLast, ensuredBest, totalUsed)
     }
 
     /// Cancels any active or paused training task without leaving background work.
@@ -145,6 +160,7 @@ public final class TrainingController {
         isPaused = false
         currentState = nil
         currentSnapshots = []
+        lastExecutedCheckpoint = nil
         currentBestCheckpoint = nil
         currentComputeUsed = 0
         currentContext = nil
@@ -173,7 +189,6 @@ public final class TrainingController {
                     return
                 }
 
-                // Check compute affordability BEFORE running & deducting epoch
                 let nextCost = TrainingSimulationEngine.epochComputeCost(
                     modelType: ctx.configuration.modelType,
                     trainingCount: max(1, ctx.dataset.effectiveTrainingSamples.count),
@@ -183,7 +198,10 @@ public final class TrainingController {
                     self.isRunning = false
                     self.isPaused = false
                     self.trainingTask = nil
-                    ctx.onFinished(runID, .computeExhausted)
+                    let ensuredLast = self.lastExecutedCheckpoint.map { PredictionEngine.ensureFreshDecisionBoundary(for: $0) }
+                    let ensuredBest = self.currentBestCheckpoint.map { PredictionEngine.ensureFreshDecisionBoundary(for: $0) }
+                    let used = self.currentComputeUsed
+                    ctx.onFinished(runID, .computeExhausted, ensuredLast, ensuredBest, used)
                     return
                 }
 
@@ -193,7 +211,6 @@ public final class TrainingController {
                 let config = ctx.configuration
                 let seeds = ctx.seeds
                 let nextEpochIndex = stateSnapshot.currentEpoch + 1
-                // Section 7.6: update boundary every 2 epochs (and on epoch 1, final, or best)
                 let updateGrid = (nextEpochIndex == 1 || nextEpochIndex % 2 == 0 || nextEpochIndex >= config.epochs)
 
                 let output = await Task.detached(priority: .userInitiated) {
@@ -213,18 +230,21 @@ public final class TrainingController {
                     return
                 }
 
-                // Deduct resource and commit snapshot on MainActor
                 let accepted = ctx.onEpochStep(runID, output)
                 if !accepted {
                     self.isRunning = false
                     self.isPaused = false
                     self.trainingTask = nil
-                    ctx.onFinished(runID, .computeExhausted)
+                    let ensuredLast = self.lastExecutedCheckpoint.map { PredictionEngine.ensureFreshDecisionBoundary(for: $0) }
+                    let ensuredBest = self.currentBestCheckpoint.map { PredictionEngine.ensureFreshDecisionBoundary(for: $0) }
+                    let used = self.currentComputeUsed
+                    ctx.onFinished(runID, .computeExhausted, ensuredLast, ensuredBest, used)
                     return
                 }
 
                 self.currentState = output.state
                 self.currentSnapshots.append(output.snapshot)
+                self.lastExecutedCheckpoint = output.currentCheckpoint
                 self.currentBestCheckpoint = output.bestCheckpoint
                 self.currentComputeUsed += output.epochCost
 
@@ -232,7 +252,10 @@ public final class TrainingController {
                     self.isRunning = false
                     self.isPaused = false
                     self.trainingTask = nil
-                    ctx.onFinished(runID, output.state.stopReason ?? .completedAllEpochs)
+                    let ensuredLast = PredictionEngine.ensureFreshDecisionBoundary(for: output.currentCheckpoint)
+                    let ensuredBest = PredictionEngine.ensureFreshDecisionBoundary(for: output.bestCheckpoint)
+                    let used = self.currentComputeUsed
+                    ctx.onFinished(runID, output.state.stopReason ?? .completedAllEpochs, ensuredLast, ensuredBest, used)
                     return
                 }
             }

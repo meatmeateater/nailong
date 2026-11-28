@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Displays recorded experiments with side-by-side controlled-variable comparison
-/// and one-tap Replay launch (Sections 3.3, 15.1, 15.4).
+/// Displays recorded experiments with side-by-side controlled-variable analysis,
+/// engine version & full snapshot indicators, and one-tap Replay (Sections 3.3, 15.1, 15.4, P0-4, P2-11).
 public struct ExperimentHistoryView: View {
     @Environment(GameState.self) private var gameState
     @Environment(\.dismiss) private var dismiss
@@ -49,8 +49,8 @@ public struct ExperimentHistoryView: View {
 
     private func experimentRow(_ record: ExperimentRecord) -> some View {
         let isSelected = selectedForCompare.contains(record.id)
-        let valAcc = record.bestCheckpoint.validationMetrics.accuracy.map { String(format: "%.1f%%", $0 * 100) } ?? "N/A"
-        let valLoss = String(format: "%.3f", record.bestCheckpoint.validationMetrics.loss)
+        let valAcc = record.restoredCheckpoint.validationMetrics.accuracy.map { String(format: "%.1f%%", $0 * 100) } ?? "N/A"
+        let valLoss = String(format: "%.3f", record.restoredCheckpoint.validationMetrics.loss)
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -65,6 +65,9 @@ public struct ExperimentHistoryView: View {
                 Text("#\(record.experimentNumber) • \(record.configuration.modelType.shortName)")
                     .font(.subheadline.bold())
                 Spacer()
+                Text("v\(record.engineVersion)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
                 Text(record.missionID.uppercased())
                     .font(.caption2.bold())
                     .padding(.horizontal, 6)
@@ -72,13 +75,23 @@ public struct ExperimentHistoryView: View {
                     .background(.teal.opacity(0.15), in: Capsule())
             }
 
-            Text("LR=\(record.configuration.learningRate) | Ep=\(record.configuration.epochs) | BS=\(record.configuration.batchSize) | Reg=\(record.configuration.regularization)")
+            Text("LR=\(record.configuration.learningRate) | Ep=\(record.configuration.epochs) | BS=\(record.configuration.batchSize) | Reg=\(record.configuration.regularization) | DS v\(record.datasetVersion)")
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
 
+            Text("Restored E\(record.restoredCheckpoint.epoch) (Best E\(record.bestCheckpoint.epoch) / Last E\(record.finalCheckpoint.epoch)) • Val Loss: \(valLoss) • Val Acc: \(valAcc) • Actual CU: \(record.actualComputeUnitsUsed)")
+                .font(.caption2.bold().monospacedDigit())
+
+            if let warn = record.replayCompatibilityWarning {
+                Text(warn)
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+            }
+
             HStack {
-                Text("Best Val Loss: \(valLoss) | Val Acc: \(valAcc) | CU: \(record.computeUnitsUsed)")
-                    .font(.caption2.bold().monospacedDigit())
+                Text(record.isFullReplaySupported ? "含完整 Dataset Snapshot" : "部分／舊版紀錄")
+                    .font(.caption2)
+                    .foregroundStyle(record.isFullReplaySupported ? .teal : .orange)
                 Spacer()
                 Button("重播") {
                     gameState.replayFromHistory(record)
@@ -92,7 +105,19 @@ public struct ExperimentHistoryView: View {
     }
 
     private func comparisonCard(expA: ExperimentRecord, expB: ExperimentRecord) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let report = ExperimentRecord.compareControlledVariables(base: expA, candidate: expB)
+
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Image(systemName: report.isControlledSingleOrDataExperiment ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(report.isControlledSingleOrDataExperiment ? .green : .orange)
+                Text(report.summary)
+                    .font(.caption2.bold())
+            }
+            .padding(6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background((report.isControlledSingleOrDataExperiment ? Color.green : Color.orange).opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+
             HStack {
                 Text("實驗 #\(expA.experimentNumber)").bold().frame(maxWidth: .infinity)
                 Text("項目").foregroundStyle(.secondary).frame(width: 82)
@@ -101,20 +126,21 @@ public struct ExperimentHistoryView: View {
             .font(.caption)
 
             compareRow("模型", expA.configuration.modelType.shortName, expB.configuration.modelType.shortName)
+            compareRow("Dataset", "v\(expA.datasetVersion) (\(expA.datasetSummary.trainingCount)T)", "v\(expB.datasetVersion) (\(expB.datasetSummary.trainingCount)T)")
             compareRow("LR", "\(expA.configuration.learningRate)", "\(expB.configuration.learningRate)")
             compareRow("Reg λ", "\(expA.configuration.regularization)", "\(expB.configuration.regularization)")
             compareRow(
                 "Val Loss",
-                String(format: "%.3f", expA.bestCheckpoint.validationMetrics.loss),
-                String(format: "%.3f", expB.bestCheckpoint.validationMetrics.loss)
+                String(format: "%.3f", expA.restoredCheckpoint.validationMetrics.loss),
+                String(format: "%.3f", expB.restoredCheckpoint.validationMetrics.loss)
             )
             compareRow(
                 "Val Acc",
-                expA.bestCheckpoint.validationMetrics.accuracy.map { String(format: "%.1f%%", $0 * 100) } ?? "N/A",
-                expB.bestCheckpoint.validationMetrics.accuracy.map { String(format: "%.1f%%", $0 * 100) } ?? "N/A"
+                expA.restoredCheckpoint.validationMetrics.accuracy.map { String(format: "%.1f%%", $0 * 100) } ?? "N/A",
+                expB.restoredCheckpoint.validationMetrics.accuracy.map { String(format: "%.1f%%", $0 * 100) } ?? "N/A"
             )
             compareRow("Gen Gap", String(format: "%+.1f%%", expA.generalizationGapAccuracy * 100), String(format: "%+.1f%%", expB.generalizationGapAccuracy * 100))
-            compareRow("Compute", "\(expA.computeUnitsUsed)", "\(expB.computeUnitsUsed)")
+            compareRow("Actual CU", "\(expA.actualComputeUnitsUsed)", "\(expB.actualComputeUnitsUsed)")
         }
     }
 

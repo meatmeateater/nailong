@@ -83,8 +83,8 @@ public enum EvaluationEngine {
         return -(y * log(p) + (1.0 - y) * log(1.0 - p))
     }
 
-    /// Derives Accuracy, Precision, Recall, and F1-score strictly from a single `ConfusionMatrix` (Section 8.3).
-    /// Never turns zero-denominator metrics into 100%; returns `nil` ("N/A") with an explanation.
+    /// Derives Accuracy, Precision, Recall, and F1-score strictly from a single `ConfusionMatrix` (Section 8.3 & P1-5).
+    /// Uses `F1 = 2TP / (2TP + FP + FN)` so F1 is `nil` ("N/A") ONLY when `2TP + FP + FN == 0`.
     public static func computeMetrics(from matrix: ConfusionMatrix, loss: Double) -> EvaluationMetrics {
         let total = matrix.total
         let accuracy: Double? = total > 0 ? Double(matrix.tp + matrix.tn) / Double(total) : nil
@@ -109,20 +109,15 @@ public enum EvaluationEngine {
             recallReason = "TP + FN = 0：參考資料中沒有正類樣本，無法計算 Recall。"
         }
 
+        let f1Denominator = 2 * matrix.tp + matrix.fp + matrix.fn
         let f1Score: Double?
         let f1Reason: String?
-        if let p = precision, let r = recall, (p + r) > 0 {
-            f1Score = 2.0 * p * r / (p + r)
+        if f1Denominator > 0 {
+            f1Score = Double(2 * matrix.tp) / Double(f1Denominator)
             f1Reason = nil
         } else {
             f1Score = nil
-            if precision == nil {
-                f1Reason = "Precision 為 N/A，故 F1-score 亦無法計算。"
-            } else if recall == nil {
-                f1Reason = "Recall 為 N/A，故 F1-score 亦無法計算。"
-            } else {
-                f1Reason = "Precision + Recall = 0（模型未正確檢出任何正類），F1-score 為 N/A。"
-            }
+            f1Reason = "2TP + FP + FN = 0：沒有正類樣本亦沒有正類預測，無法計算 F1-score。"
         }
 
         return EvaluationMetrics(

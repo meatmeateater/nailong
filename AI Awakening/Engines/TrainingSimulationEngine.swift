@@ -18,8 +18,12 @@ public enum TrainingSimulationEngine {
         public let finalState: TrainingState
         public let snapshots: [EpochSnapshot]
         public let bestCheckpoint: Checkpoint
-        public let finalCheckpoint: Checkpoint
-        public let totalComputeUnitsUsed: Int
+        public let lastExecutedCheckpoint: Checkpoint
+        public let restoredCheckpoint: Checkpoint
+        public let actualComputeUnitsUsed: Int
+
+        public var finalCheckpoint: Checkpoint { lastExecutedCheckpoint }
+        public var totalComputeUnitsUsed: Int { actualComputeUnitsUsed }
     }
 
     /// Computes task-and-model reference learning rate `ηref` with optional deterministic ±20% task variation (Section 6.2).
@@ -53,6 +57,122 @@ public enum TrainingSimulationEngine {
         return max(1, Int(ceil(raw)))
     }
 
+    /// Sample-size sufficiency factor `D` (P0-3).
+    /// Replaces the old 0.65 floor so tiny datasets (`N = 4`) have strictly bounded generalization.
+    public static func dataSufficiencyFactor(sampleCount: Int, minClassCount: Int) -> Double {
+        guard sampleCount > 0, minClassCount > 0 else { return 0.0 }
+        let nFactor = min(1.0, (Double(sampleCount) / (Double(sampleCount) + 18.0)) * 1.12)
+        let classFactor = min(1.0, sqrt(Double(minClassCount) / 6.0))
+        return nFactor * classFactor
+    }
+
+    /// Builds a consistent `PredictionState` for a given epoch and learning progress.
+    private static func makePredictionState(
+        dataset: Dataset,
+        configuration: ModelConfiguration,
+        seeds: SeedBundle,
+        signal: PredictionEngine.EmpiricalTrainingSignal,
+        q: Double,
+        m: Double,
+        A: Double,
+        bias: Double,
+        initialPhase: Double,
+        oscillation: Double,
+        batchNoise: Double,
+        epoch: Int
+    ) -> PredictionState {
+        let trainSamples = dataset.effectiveTrainingSamples
+
+        if configuration.modelType == .linearClassifier {
+            // Strictly affine linear weights: w0 from initialPhase, learned hyperplane from empirical training centroids
+            let w0x = 0.6 * cos(initialPhase)
+            let w0y = 0.6 * sin(initialPhase)
+            let b0 = 0.2 * sin(2.0 * initialPhase)
+
+            var jitterX = 0.0
+            var jitterY = 0.0
+            var jitterB = 0.0
+            if epoch > 0 && batchNoise > 0 {
+                let mix = seeds.trainingNoiseSeed ^ (UInt64(epoch) &* 0x9E37_79B9_7F4A_7C15)
+                var rng = SeededRandomGenerator(seed: mix)
+                jitterX = batchNoise * 1.5 * rng.nextDouble(in: -1.0...1.0)
+                jitterY = batchNoise * 1.5 * rng.nextDouble(in: -1.0...1.0)
+                jitterB = batchNoise * 1.5 * rng.nextDouble(in: -1.0...1.0)
+            }
+
+            let wx = A * signal.linearDirX + (1.0 - q) * w0x + jitterX
+            let wy = A * signal.linearDirY + (1.0 - q) * w0y + jitterY
+            let wb = -A * (signal.linearDirX * signal.linearCenterX + signal.linearDirY * signal.linearCenterY)
+                + bias + (1.0 - q) * b0 + oscillation + jitterB
+
+            return PredictionState(
+                isLinearTask: dataset.isLinearTask,
+                modelType: .linearClassifier,
+                q: q,
+                m: 0.0,
+                A: A,
+                bias: bias,
+                initialPhase: initialPhase,
+                oscillation: oscillation,
+                batchNoise: batchNoise,
+                epoch: epoch,
+                trainingNoiseSeed: seeds.trainingNoiseSeed,
+                memoryPoints: [],
+                linearWeightX: wx,
+                linearWeightY: wy,
+                linearBias: wb,
+                empiricalLinearDirX: signal.linearDirX,
+                empiricalLinearDirY: signal.linearDirY,
+                empiricalLinearCenterX: signal.linearCenterX,
+                empiricalLinearCenterY: signal.linearCenterY,
+                empiricalLinearStrength: signal.linearStrength,
+                empiricalXorStrength: 0.0
+            )
+        } else {
+            let baseState = PredictionState(
+                isLinearTask: dataset.isLinearTask,
+                modelType: configuration.modelType,
+                q: q,
+                m: m,
+                A: A,
+                bias: bias,
+                initialPhase: initialPhase,
+                oscillation: oscillation,
+                batchNoise: batchNoise,
+                epoch: epoch,
+                trainingNoiseSeed: seeds.trainingNoiseSeed,
+                memoryPoints: [],
+                empiricalLinearDirX: signal.linearDirX,
+                empiricalLinearDirY: signal.linearDirY,
+                empiricalLinearCenterX: signal.linearCenterX,
+                empiricalLinearCenterY: signal.linearCenterY,
+                empiricalLinearStrength: signal.linearStrength,
+                empiricalXorStrength: signal.xorStrength
+            )
+            let memoryPoints = PredictionEngine.buildMemorySupportPoints(trainingSamples: trainSamples, state: baseState)
+            return PredictionState(
+                isLinearTask: dataset.isLinearTask,
+                modelType: configuration.modelType,
+                q: q,
+                m: m,
+                A: A,
+                bias: bias,
+                initialPhase: initialPhase,
+                oscillation: oscillation,
+                batchNoise: batchNoise,
+                epoch: epoch,
+                trainingNoiseSeed: seeds.trainingNoiseSeed,
+                memoryPoints: memoryPoints,
+                empiricalLinearDirX: signal.linearDirX,
+                empiricalLinearDirY: signal.linearDirY,
+                empiricalLinearCenterX: signal.linearCenterX,
+                empiricalLinearCenterY: signal.linearCenterY,
+                empiricalLinearStrength: signal.linearStrength,
+                empiricalXorStrength: signal.xorStrength
+            )
+        }
+    }
+
     /// Initializes Epoch 0 baseline state before any compute units are spent.
     public static func initializeTraining(
         dataset: Dataset,
@@ -74,10 +194,13 @@ public enum TrainingSimulationEngine {
         let trainSamples = dataset.effectiveTrainingSamples
         let valSamples = dataset.effectiveValidationSamples
         let posRatio = dataset.trainingPositiveObservedRatio
+        let signal = PredictionEngine.estimateTrainingSignal(from: trainSamples)
 
-        let predState0 = PredictionState(
-            isLinearTask: dataset.isLinearTask,
-            modelType: configuration.modelType,
+        let predState0 = makePredictionState(
+            dataset: dataset,
+            configuration: configuration,
+            seeds: seeds,
+            signal: signal,
             q: 0.0,
             m: 0.0,
             A: 0.0,
@@ -85,9 +208,7 @@ public enum TrainingSimulationEngine {
             initialPhase: phi,
             oscillation: 0.0,
             batchNoise: 0.0,
-            epoch: 0,
-            trainingNoiseSeed: seeds.trainingNoiseSeed,
-            memoryPoints: []
+            epoch: 0
         )
 
         let trainEval = EvaluationEngine.evaluate(
@@ -111,11 +232,16 @@ public enum TrainingSimulationEngine {
             predictionState: predState0,
             trainingMetrics: trainEval.metrics,
             validationMetrics: valEval.metrics,
+            trainingProbabilities: trainEval.probabilities,
+            trainingReferenceLabels: trainEval.referenceLabels,
             validationProbabilities: valEval.probabilities,
             validationReferenceLabels: valEval.referenceLabels,
             decisionBoundary: boundary,
             threshold: configuration.classificationThreshold,
-            computeUnitsUsed: 0
+            computeUnitsUsed: 0,
+            datasetID: dataset.id,
+            datasetVersion: dataset.version,
+            hasFreshDecisionBoundary: true
         )
 
         let snapshot0 = EpochSnapshot(
@@ -193,15 +319,26 @@ public enum TrainingSimulationEngine {
         let qNext = min(1.0, max(0.0, state.q + step * (1.0 - state.q)))
         nextState.q = qNext
 
-        // Section 6.5 Model capacity & data volume
-        let dFactor = 0.65 + 0.35 * min(Double(n) / 160.0, 1.0)
-        let fFactor = configuration.modelType.fitFactor(isLinearTask: dataset.isLinearTask)
-        let aCoeff = 4.0 * qNext * dFactor * fFactor * (1.0 - 0.8 * rho) / (1.0 + 0.15 * lambda)
+        // Data-driven empirical signal from Training observedLabels (P0-3)
+        let signal = PredictionEngine.estimateTrainingSignal(from: trainSamples)
+        let dFactor = dataSufficiencyFactor(sampleCount: signal.sampleCount, minClassCount: signal.minClassCount)
 
-        // Section 6.7 Overfitting memorization field
-        let risk = c * (0.4 + 0.6 * min(1.0, 100.0 / Double(n))) * (0.5 + 1.5 * rho) / (1.0 + 4.0 * lambda)
-        let mGrowth = 0.09 * risk * max(0.0, (qNext - 0.6) / 0.4) * (1.0 - state.m / 1.6)
-        let mNext = min(1.6, max(0.0, state.m + mGrowth))
+        let aCoeff: Double
+        let mNext: Double
+        if configuration.modelType == .linearClassifier {
+            // Linear Classifier learns affine boundary scaled by linear empirical signal; zero Gaussian memory field (P0-2)
+            aCoeff = 4.2 * qNext * dFactor * signal.linearStrength / (1.0 + 0.15 * lambda)
+            mNext = 0.0
+        } else {
+            // Neural Network amplitude incorporates sample sufficiency and regularization;
+            // noise dilution is captured both via empirical signal shrinkage and mild damping
+            aCoeff = 4.6 * qNext * dFactor * (1.0 - 0.15 * rho) / (1.0 + 0.15 * lambda)
+
+            // Section 6.7 Overfitting memorization field
+            let risk = c * (0.4 + 0.6 * min(1.0, 100.0 / Double(n))) * (0.5 + 1.5 * rho) / (1.0 + 4.0 * lambda)
+            let mGrowth = 0.09 * risk * max(0.0, (qNext - 0.6) / 0.4) * (1.0 - state.m / 1.6)
+            mNext = min(1.6, max(0.0, state.m + mGrowth))
+        }
         nextState.m = mNext
 
         // Section 6.8 Training stability oscillation
@@ -211,20 +348,11 @@ public enum TrainingSimulationEngine {
         // Section 7.2 Class imbalance bias
         let bias = PredictionEngine.classImbalanceBias(q: qNext, positiveRatio: dataset.trainingPositiveObservedRatio)
 
-        // Build Gaussian memorization field strictly from Training Set
-        let memoryPoints = PredictionEngine.buildMemorySupportPoints(
-            trainingSamples: trainSamples,
-            isLinearTask: dataset.isLinearTask,
-            modelType: configuration.modelType,
-            q: qNext,
-            A: aCoeff,
-            bias: bias,
-            initialPhase: state.initialPhase
-        )
-
-        let predState = PredictionState(
-            isLinearTask: dataset.isLinearTask,
-            modelType: configuration.modelType,
+        let predState = makePredictionState(
+            dataset: dataset,
+            configuration: configuration,
+            seeds: seeds,
+            signal: signal,
             q: qNext,
             m: mNext,
             A: aCoeff,
@@ -232,9 +360,7 @@ public enum TrainingSimulationEngine {
             initialPhase: state.initialPhase,
             oscillation: oscillation,
             batchNoise: batchNoise,
-            epoch: epoch,
-            trainingNoiseSeed: seeds.trainingNoiseSeed,
-            memoryPoints: memoryPoints
+            epoch: epoch
         )
 
         let trainEval = EvaluationEngine.evaluate(
@@ -269,63 +395,57 @@ public enum TrainingSimulationEngine {
             nextState.stopReason = .unstableDiverged
         }
 
-        // Compute decision boundary periodically or at final/best epochs (Section 7.6)
         let improved = valEval.metrics.loss <= (state.bestValidationLoss - EngineConstants.earlyStoppingMinDelta)
-        let computeGridNow = shouldUpdateBoundary || improved || epoch == configuration.epochs || diverged
+        var updatedPatience = state.patienceCounter
+        if improved && !nonFinite {
+            nextState.bestValidationLoss = valEval.metrics.loss
+            updatedPatience = 0
+        } else {
+            updatedPatience += 1
+        }
+        nextState.patienceCounter = updatedPatience
+
+        var shouldStop = false
+        if diverged {
+            shouldStop = true
+        } else if configuration.earlyStoppingEnabled && updatedPatience >= configuration.patience {
+            nextState.stopReason = .earlyStopped
+            shouldStop = true
+        } else if epoch >= configuration.epochs {
+            nextState.stopReason = .completedAllEpochs
+            shouldStop = true
+        }
+
+        // Compute decision boundary whenever updating periodically, improving, or stopping (P1-8)
+        let computeGridNow = shouldUpdateBoundary || improved || shouldStop || diverged
         let grid = computeGridNow
             ? PredictionEngine.computeDecisionBoundary(state: predState)
             : bestCheckpoint.decisionBoundary
-        var cpRng = SeededRandomGenerator(seed: seeds.modelInitSeed ^ (UInt64(epoch) &* 0x9E37_79B9_7F4A_7C15))
 
+        var cpRng = SeededRandomGenerator(seed: seeds.modelInitSeed ^ (UInt64(epoch) &* 0x9E37_79B9_7F4A_7C15))
         let currentCheckpoint = Checkpoint(
             id: RandomEngine.deterministicUUID(using: &cpRng),
             epoch: epoch,
             predictionState: predState,
             trainingMetrics: trainEval.metrics,
             validationMetrics: valEval.metrics,
+            trainingProbabilities: trainEval.probabilities,
+            trainingReferenceLabels: trainEval.referenceLabels,
             validationProbabilities: valEval.probabilities,
             validationReferenceLabels: valEval.referenceLabels,
             decisionBoundary: grid,
             threshold: configuration.classificationThreshold,
-            computeUnitsUsed: totalComputeUsed
+            computeUnitsUsed: totalComputeUsed,
+            datasetID: dataset.id,
+            datasetVersion: dataset.version,
+            hasFreshDecisionBoundary: computeGridNow
         )
 
         var updatedBestCheckpoint = bestCheckpoint
         var didUpdateBest = false
         if improved && !nonFinite {
-            nextState.bestValidationLoss = valEval.metrics.loss
-            nextState.patienceCounter = 0
-            // Ensure bestCheckpoint always carries its own exact 40x40 grid
-            if !computeGridNow {
-                updatedBestCheckpoint = Checkpoint(
-                    id: currentCheckpoint.id,
-                    epoch: currentCheckpoint.epoch,
-                    predictionState: currentCheckpoint.predictionState,
-                    trainingMetrics: currentCheckpoint.trainingMetrics,
-                    validationMetrics: currentCheckpoint.validationMetrics,
-                    validationProbabilities: currentCheckpoint.validationProbabilities,
-                    validationReferenceLabels: currentCheckpoint.validationReferenceLabels,
-                    decisionBoundary: PredictionEngine.computeDecisionBoundary(state: predState),
-                    threshold: currentCheckpoint.threshold,
-                    computeUnitsUsed: currentCheckpoint.computeUnitsUsed
-                )
-            } else {
-                updatedBestCheckpoint = currentCheckpoint
-            }
+            updatedBestCheckpoint = currentCheckpoint
             didUpdateBest = true
-        } else {
-            nextState.patienceCounter += 1
-        }
-
-        var shouldStop = false
-        if diverged {
-            shouldStop = true
-        } else if configuration.earlyStoppingEnabled && nextState.patienceCounter >= configuration.patience {
-            nextState.stopReason = .earlyStopped
-            shouldStop = true
-        } else if epoch >= configuration.epochs {
-            nextState.stopReason = .completedAllEpochs
-            shouldStop = true
         }
 
         let snapshot = EpochSnapshot(
@@ -371,7 +491,7 @@ public enum TrainingSimulationEngine {
         )
         var state = initial.state
         var snapshots: [EpochSnapshot] = [initial.epoch0Snapshot]
-        var currentCP = initial.epoch0Checkpoint
+        var lastExecutedCP = initial.epoch0Checkpoint
         var bestCP = initial.epoch0Checkpoint
         var remainingCompute = availableComputeUnits ?? Int.max
         var computeUsed = 0
@@ -400,7 +520,7 @@ public enum TrainingSimulationEngine {
             )
             state = out.state
             snapshots.append(out.snapshot)
-            currentCP = out.currentCheckpoint
+            lastExecutedCP = out.currentCheckpoint
             bestCP = out.bestCheckpoint
             computeUsed += out.epochCost
 
@@ -409,12 +529,17 @@ public enum TrainingSimulationEngine {
             }
         }
 
+        let ensuredBest = PredictionEngine.ensureFreshDecisionBoundary(for: bestCP)
+        let ensuredLast = PredictionEngine.ensureFreshDecisionBoundary(for: lastExecutedCP)
+        let restored = (state.stopReason == .earlyStopped) ? ensuredBest : ensuredLast
+
         return SimulationRunResult(
             finalState: state,
             snapshots: snapshots,
-            bestCheckpoint: bestCP,
-            finalCheckpoint: currentCP,
-            totalComputeUnitsUsed: computeUsed
+            bestCheckpoint: ensuredBest,
+            lastExecutedCheckpoint: ensuredLast,
+            restoredCheckpoint: restored,
+            actualComputeUnitsUsed: computeUsed
         )
     }
 }

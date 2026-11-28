@@ -27,6 +27,14 @@ public struct DatasetView: View {
                     statusBanner(msg)
                 }
 
+                if !gameState.canPerformDataOperations {
+                    statusBanner(
+                        gameState.isTimeExpired
+                            ? "挑戰時間已結束，資料操作已鎖定；請前往使用現有有效 Checkpoint 提交測試。"
+                            : "正式測試後已鎖定資料集與模型，若需重新實驗請生成新獨立測試集。"
+                    )
+                }
+
                 // Leakage & Health Warnings
                 if !health.warnings.isEmpty {
                     warningsCard(health)
@@ -139,7 +147,7 @@ public struct DatasetView: View {
     private func partitionSummaryCard(_ health: DatasetHealthReport) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("資料集統計（共 \(health.totalCount) 筆）")
+                Text("資料集統計（共 \(health.totalCount) 筆・v\(gameState.currentDataset.version)）")
                     .font(.subheadline.bold())
                 Spacer()
                 Text(gameState.currentDataset.type.shortName)
@@ -258,6 +266,8 @@ public struct DatasetView: View {
         }
         .padding(12)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+        .disabled(!gameState.canPerformDataOperations)
+        .opacity(gameState.canPerformDataOperations ? 1.0 : 0.55)
     }
 
     private func opButton(title: String, cost: Int, icon: String, action: @escaping () -> Void) -> some View {
@@ -308,6 +318,8 @@ public struct DatasetView: View {
         }
         .padding(12)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+        .disabled(!gameState.canPerformDataOperations)
+        .opacity(gameState.canPerformDataOperations ? 1.0 : 0.55)
     }
 
     private var sandboxGeneratorCard: some View {

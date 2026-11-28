@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Local Leaderboard strictly filtering records by matching Mission, Difficulty,
-/// and Engine Version to preserve fair comparisons (Section 13.6).
+/// Scenario Seed, Engine Version, and Initial Resource Conditions (Section 13.6 & P2-14).
 public struct LeaderboardView: View {
     @Environment(GameState.self) private var gameState
     @Environment(\.dismiss) private var dismiss
@@ -15,8 +15,19 @@ public struct LeaderboardView: View {
         gameState.missions.filter { $0.mode != .sandbox }
     }
 
+    private var selectedMission: Mission? {
+        eligibleMissions.first { $0.id == selectedMissionID }
+    }
+
     private var filteredRecords: [ScoreRecord] {
-        ScoringEngine.filterLeaderboard(
+        if let mission = selectedMission {
+            return ScoringEngine.filterLeaderboard(
+                gameState.leaderboardRecords,
+                for: mission,
+                difficulty: selectedDifficulty
+            )
+        }
+        return ScoringEngine.filterLeaderboard(
             gameState.leaderboardRecords,
             missionID: selectedMissionID,
             difficulty: selectedDifficulty
@@ -45,7 +56,7 @@ public struct LeaderboardView: View {
                 .padding(.top, 8)
 
                 List {
-                    Section("僅比較相同關卡、難度與引擎版本 (v\(EngineConstants.engineVersion)) 之有效成績") {
+                    Section(filterSummaryHeader) {
                         if filteredRecords.isEmpty {
                             ContentUnavailableView("尚無符合條件的排行紀錄", systemImage: "trophy")
                         } else {
@@ -60,7 +71,7 @@ public struct LeaderboardView: View {
                                         Text(record.playerName)
                                             .font(.subheadline.bold())
                                         let accText = record.testMetrics.accuracy.map { String(format: "%.1f%%", $0 * 100) } ?? "N/A"
-                                        Text("Test Acc \(accText) • Compute \(record.computeUnitsUsed) CU")
+                                        Text("Test Acc \(accText) • Compute \(record.computeUnitsUsed) CU • Seed \(record.scenarioSeed)")
                                             .font(.caption2)
                                             .foregroundStyle(.secondary)
                                     }
@@ -83,5 +94,14 @@ public struct LeaderboardView: View {
                 }
             }
         }
+    }
+
+    private var filterSummaryHeader: String {
+        guard let m = selectedMission else {
+            return "僅比較相同關卡、難度與引擎版本 (v\(EngineConstants.engineVersion)) 之有效成績"
+        }
+        let seedText = m.fixedScenarioSeed.map { "Seed \($0)" } ?? "不固定 Seed"
+        let timeText = m.timeLimitSeconds.map { "\($0)s" } ?? "不限時"
+        return "僅比較：\(m.title)｜\(selectedDifficulty.displayName)｜\(seedText)｜v\(EngineConstants.engineVersion)｜初始資源 \(m.initialCredits)Cr/\(m.initialComputeUnits)CU/\(timeText)"
     }
 }

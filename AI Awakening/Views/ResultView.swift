@@ -34,9 +34,16 @@ public struct ResultView: View {
     private func scoreHeaderCard(_ score: ScoreBreakdown) -> some View {
         VStack(spacing: 8) {
             NailongStatusView(mood: score.isPassed ? .deployed : .unstable, compact: false)
-            Text(score.isValidResult ? (score.isPassed ? "任務通關！" : "未達通關標準") : "成績無效 (Invalid)")
+            Text(score.isValidResult ? (score.isPassed ? "任務通關！" : "未達通關標準") : (gameState.isPracticeEvaluation ? "非正式練習評估" : "成績無效 (Invalid)"))
                 .font(.title2.bold())
                 .foregroundStyle(score.isPassed ? .green : .red)
+
+            if !score.defensePassed {
+                Text("Research Defense 未達最低及格門檻（需 ≥ \(Int((EngineConstants.minimumDefensePassRatio * 100).rounded()))%），本關尚未正式解鎖下一章。")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+            }
 
             Text(String(format: "%.1f", score.finalScore))
                 .font(.system(size: 46, weight: .black, design: .rounded).monospacedDigit())
@@ -190,9 +197,13 @@ public struct ResultView: View {
     }
 
     private var nextStoryMission: Mission? {
-        guard gameState.currentMission.mode == .story else { return nil }
-        return gameState.missions.first {
-            $0.mode == .story && $0.chapterNumber == gameState.currentMission.chapterNumber + 1
+        guard gameState.currentMission.mode == .story,
+              let next = gameState.missions.first(where: {
+                  $0.mode == .story && $0.chapterNumber == gameState.currentMission.chapterNumber + 1
+              }),
+              gameState.isMissionUnlocked(next) else {
+            return nil
         }
+        return next
     }
 }

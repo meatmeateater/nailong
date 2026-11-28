@@ -108,8 +108,8 @@ public enum DatasetEngine {
             samples.append(duplicate)
         }
 
-        // Inject label noise deterministically
-        let clampedNoise = min(0.45, max(0.0, noiseRatio))
+        // Inject label noise deterministically (allow up to 100% for testing edge cases)
+        let clampedNoise = min(1.0, max(0.0, noiseRatio))
         let flipCount = Int((Double(samples.count) * clampedNoise).rounded())
         if flipCount > 0 {
             var indices = Array(samples.indices)
@@ -135,6 +135,8 @@ public enum DatasetEngine {
         }
 
         var dataset = Dataset(
+            id: RandomEngine.deterministicUUID(using: &rng),
+            version: 1,
             type: type,
             baseRule: resolvedRule,
             samples: samples,
@@ -146,6 +148,8 @@ public enum DatasetEngine {
 
         if preSplit {
             dataset = splitDataset(dataset, ratio: splitRatio, stratified: true, groupAware: true, seed: seed &+ 17)
+            // Keep initial preSplit dataset starting at version 1 cleanly
+            dataset.version = 1
         }
 
         return dataset
@@ -180,15 +184,12 @@ public enum DatasetEngine {
         result.reserveCapacity(count)
 
         for i in 0..<count {
-            // Covariate shift + concept shift: shifted cluster and rotated boundary
             let x = min(1.0, max(-1.0, rng.nextDouble(in: -0.6...1.0)))
             let y = min(1.0, max(-1.0, rng.nextDouble(in: -1.0...0.6)))
             let shiftedLabel: Int
             if baseRule == .linear {
-                // Rotated & shifted rule vs original x + 0.65y >= 0
                 shiftedLabel = (0.35 * x - 0.85 * y - 0.15) >= 0.0 ? 1 : 0
             } else {
-                // Shifted quadrants vs original x * y >= 0
                 shiftedLabel = ((x - 0.35) * (y + 0.35)) >= 0.0 ? 1 : 0
             }
             result.append(
@@ -206,6 +207,69 @@ public enum DatasetEngine {
         return result
     }
 
+    /// Generates brand-new unseen Test Set samples (preserving Training and Validation sets)
+    /// so subsequent official evaluations test on truly fresh independent data (P0-1).
+    public static func generateFreshIndependentTestSplit(
+        for dataset: Dataset,
+        seed: UInt64
+    ) -> Dataset {
+        var updated = dataset
+        let existingTestCount = max(20, updated.testSamples.count)
+        let currentPosRatio: Double = {
+            if updated.type == .imbalanced { return 0.10 }
+            let val = updated.validationSamples
+            guard !val.isEmpty else { return 0.50 }
+            return Double(val.filter { $0.trueLabel == 1 }.count) / Double(val.count)
+        }()
+
+        updated.samples.removeAll { $0.partition == .test }
+        var rng = SeededRandomGenerator(seed: seed ^ UInt64(updated.version &+ 901))
+
+        if updated.type == .imbalanced || currentPosRatio < 0.25 {
+            let targetPos = max(2, Int((Double(existingTestCount) * 0.10).rounded()))
+            let targetNeg = max(2, existingTestCount - targetPos)
+            var pos = 0
+            var neg = 0
+            var attempts = 0
+            while (pos < targetPos || neg < targetNeg) && attempts < existingTestCount * 50 {
+                attempts += 1
+                let x = rng.nextDouble(in: -0.95...0.95)
+                let y = rng.nextDouble(in: -0.95...0.95)
+                let t = groundTruthLabel(x: x, y: y, baseRule: updated.baseRule)
+                if t == 1 && pos < targetPos {
+                    updated.samples.append(DataSample(
+                        id: RandomEngine.deterministicUUID(using: &rng),
+                        sourceID: "TEST-NEW-\(updated.version)-\(updated.samples.count + 1)",
+                        featureX: x, featureY: y, trueLabel: 1, observedLabel: 1, partition: .test
+                    ))
+                    pos += 1
+                } else if t == 0 && neg < targetNeg {
+                    updated.samples.append(DataSample(
+                        id: RandomEngine.deterministicUUID(using: &rng),
+                        sourceID: "TEST-NEW-\(updated.version)-\(updated.samples.count + 1)",
+                        featureX: x, featureY: y, trueLabel: 0, observedLabel: 0, partition: .test
+                    ))
+                    neg += 1
+                }
+            }
+        } else {
+            for i in 0..<existingTestCount {
+                let x = rng.nextDouble(in: -0.95...0.95)
+                let y = rng.nextDouble(in: -0.95...0.95)
+                let t = groundTruthLabel(x: x, y: y, baseRule: updated.baseRule)
+                updated.samples.append(DataSample(
+                    id: RandomEngine.deterministicUUID(using: &rng),
+                    sourceID: "TEST-NEW-\(updated.version)-\(i + 1)",
+                    featureX: x, featureY: y, trueLabel: t, observedLabel: t, partition: .test
+                ))
+            }
+        }
+
+        updated.version += 1
+        updated.operationsLog.append("Generated fresh independent Test Set (\(existingTestCount) samples, v\(updated.version))")
+        return updated
+    }
+
     // MARK: - Splitting (Section 4.3)
 
     public static func splitDataset(
@@ -220,6 +284,7 @@ public enum DatasetEngine {
         updated.isStratified = stratified
         updated.isGroupAware = groupAware
         updated.hasPerformedSplit = true
+        updated.version += 1
 
         guard !updated.samples.isEmpty else { return updated }
 
@@ -227,7 +292,6 @@ public enum DatasetEngine {
         let fracs = ratio.fractions
 
         if groupAware {
-            // Group samples by `duplicateGroupID ?? sourceID` so duplicates never cross partitions
             var groupMap: [String: [Int]] = [:]
             for idx in updated.samples.indices {
                 let s = updated.samples[idx]
@@ -339,6 +403,7 @@ public enum DatasetEngine {
             updated.samples.append(sample)
         }
         updated.collectedExtraCount += count
+        updated.version += 1
         updated.operationsLog.append("Collect \(count) \(highQuality ? "High-Quality" : "Standard") samples")
         return updated
     }
@@ -357,7 +422,6 @@ public enum DatasetEngine {
             return !s.isReviewed && s.partition != .test && !s.hasMissingValue
         }
 
-        // Prioritize training/unassigned samples first so player can improve training data
         let ordered = candidateIndices.sorted { a, b in
             let pa = updated.samples[a].partition == .training ? 0 : 1
             let pb = updated.samples[b].partition == .training ? 0 : 1
@@ -371,7 +435,6 @@ public enum DatasetEngine {
             updated.samples[idx].isReviewed = true
             reviewedNow += 1
             let isActuallyWrong = updated.samples[idx].observedLabel != updated.samples[idx].trueLabel
-            // Realistic clue: ~85% sensitivity on mislabeled points, ~8% uncertain border points
             let flag = isActuallyWrong ? rng.nextBool(probability: 0.85) : rng.nextBool(probability: 0.08)
             if flag {
                 updated.samples[idx].qualityHint = .suspiciousLabel
@@ -397,6 +460,7 @@ public enum DatasetEngine {
         updated.samples[idx].isReviewed = true
         updated.samples[idx].qualityHint = .verified
         updated.relabeledCount += 1
+        updated.version += 1
         updated.operationsLog.append("Relabeled sample \(updated.samples[idx].sourceID) to Class \(updated.samples[idx].observedLabel)")
         return updated
     }
@@ -423,12 +487,16 @@ public enum DatasetEngine {
 
         updated.samples = kept
         updated.removedDuplicateCount += removed
+        if removed > 0 {
+            updated.version += 1
+        }
         updated.operationsLog.append("Removed \(removed) duplicate samples")
         return (updated, removed)
     }
 
-    /// Handles missing values. Training mean imputation strictly computes means from `.training`
-    /// (or `.unassigned` if not yet split) so Validation/Test never leak into imputation.
+    /// Handles missing values.
+    /// Strict leakage rule (P1-10): when `hasPerformedSplit == true`, imputation statistics
+    /// are estimated EXCLUSIVELY from non-missing `.training` samples — NEVER from Validation or Test!
     public static func handleMissingValues(
         dataset: Dataset,
         strategy: MissingValueStrategy
@@ -443,12 +511,17 @@ public enum DatasetEngine {
             handled = before - updated.samples.count
         case .imputeTrainingMean:
             let referencePool: [DataSample]
-            let trainPool = updated.samples.filter { $0.partition == .training && !$0.hasMissingValue }
-            if !trainPool.isEmpty {
-                referencePool = trainPool
+            if updated.hasPerformedSplit {
+                referencePool = updated.samples.filter { $0.partition == .training && !$0.hasMissingValue }
+                // Never fall back to Validation or Test statistics when split!
+                guard !referencePool.isEmpty else {
+                    updated.operationsLog.append("Imputation skipped: no non-missing Training samples available")
+                    return (updated, 0)
+                }
             } else {
                 referencePool = updated.samples.filter { !$0.hasMissingValue }
             }
+
             let meanX = referencePool.isEmpty ? 0.0 : referencePool.map(\.featureX).reduce(0, +) / Double(referencePool.count)
             let meanY = referencePool.isEmpty ? 0.0 : referencePool.map(\.featureY).reduce(0, +) / Double(referencePool.count)
 
@@ -470,6 +543,9 @@ public enum DatasetEngine {
         }
 
         updated.handledMissingCount += handled
+        if handled > 0 {
+            updated.version += 1
+        }
         updated.operationsLog.append("Handled \(handled) missing values via \(strategy.displayName)")
         return (updated, handled)
     }
@@ -514,6 +590,9 @@ public enum DatasetEngine {
         }
 
         updated.balancedClassCount += added
+        if added > 0 {
+            updated.version += 1
+        }
         updated.operationsLog.append("Balanced minority Class \(minorityLabel) with +\(added) training samples")
         return updated
     }
@@ -544,6 +623,7 @@ public enum DatasetEngine {
                     partition: targetPartition
                 ))
             }
+            updated.version += 1
             updated.operationsLog.append("Event applied: +\(count) samples with label noise")
         case .newDataset:
             let count = Int(max(20, event.numericParameter))
@@ -570,6 +650,7 @@ public enum DatasetEngine {
                     added += 1
                 }
             }
+            updated.version += 1
             updated.operationsLog.append("Event applied: +\(added) imbalanced samples")
         default:
             break

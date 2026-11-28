@@ -2,12 +2,13 @@ import Foundation
 
 /// Global engine metadata and shared simulation constants.
 public enum EngineConstants {
-    public static let engineVersion = "0.2.0"
+    public static let engineVersion = "0.2.1"
     public static let defaultGridResolution = 40
     public static let defaultKernelSigma = 0.12
     public static let defaultEpochDelayNanoseconds: UInt64 = 150_000_000
     public static let earlyStoppingMinDelta: Double = 0.001
-    public static let simulatorNotice = "注意：AI Awakening 為教學導向的模型訓練行為模擬器，本系統之經驗公式與預先設定特徵函數用於呈現機器學習因果關係，並非真實神經網路的反向傳播權重最佳化或通用定律。"
+    public static let minimumDefensePassRatio: Double = 0.60
+    public static let simulatorNotice = "注意：AI Awakening 為教學導向的模型訓練行為模擬器，不執行真實神經網路的反向傳播（Backpropagation）。系統中 Sigmoid、Binary Cross-Entropy Loss、Confusion Matrix、Precision、Recall 與 F1-score 採用真實機器學習定義；而學習進度 q、記憶強度 m、不穩定度 u 與高斯核記憶場 M(x) 屬於本遊戲為呈現因果行為所設計的經驗模擬公式。"
 }
 
 /// Complete game lifecycle state machine phases (Section 3.1).

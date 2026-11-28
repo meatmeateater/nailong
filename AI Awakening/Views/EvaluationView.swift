@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Handles post-training phases cleanly:
 /// `validation` (Threshold tuning + metrics), `diagnosis` (blind player check + causal evidence),
-/// `finalTesting` (first-time Test Dataset reveal), and `deployment` (post-deploy Distribution Shift).
+/// `finalTesting` (locked Test Dataset submission), and `deployment` (post-deploy Distribution Shift).
 public struct EvaluationView: View {
     @Environment(GameState.self) private var gameState
     @State private var showSubmitTestConfirm = false
@@ -33,7 +33,7 @@ public struct EvaluationView: View {
                 gameState.submitForFinalTesting()
             }
         } message: {
-            Text("提交後將使用目前選定的 Checkpoint 對隔離的 Test Dataset 進行一次性測試，並鎖定 Threshold 不再調整。")
+            Text("提交後將使用目前選定的 Checkpoint 對獨立 Test Dataset 進行一次性測試，並鎖定模型、Threshold 與資料集版本。")
         }
     }
 
@@ -47,14 +47,48 @@ public struct EvaluationView: View {
             let val = cp.validationMetrics
             let train = cp.trainingMetrics
             let gap = EvaluationEngine.generalizationGap(training: train, validation: val)
+            let matchedDataset = gameState.datasetMatched(to: cp)
+            let isStale = gameState.isActiveCheckpointStaleForCurrentDataset
 
             NailongStatusView(
                 mood: gameState.currentNailongMood,
-                subtitleOverride: "正在使用 Checkpoint Epoch \(cp.epoch) 進行驗證評估",
+                subtitleOverride: "Checkpoint E\(cp.epoch) • Dataset v\(cp.datasetVersion) • 實際消耗 \(gameState.lastRunActualComputeUnitsUsed) CU",
                 compact: true
             )
 
-            // Best vs Final Checkpoint Picker
+            // Checkpoint Roles Summary (P1-7)
+            checkpointRolesSummaryCard
+
+            if isStale && !gameState.isTimeExpired {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                    Text("注意：此 Checkpoint 訓練於 Dataset v\(cp.datasetVersion)，但目前資料集已變更為 v\(gameState.currentDataset.version)。請重新訓練後再正式提交。")
+                        .font(.caption)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+            }
+
+            if gameState.isPracticeEvaluation {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("非正式練習狀態：原 Test Dataset 已於先前測試曝光", systemImage: "info.circle.fill")
+                        .font(.caption.bold())
+                        .foregroundStyle(.orange)
+                    if !gameState.isTimeExpired {
+                        Button("生成全新獨立 Test Dataset（恢復正式評分資格）") {
+                            gameState.prepareFreshIndependentTestSetForNewOfficialAttempt()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+            }
+
+            // Restored vs Best vs Last Executed Checkpoint Picker
             Picker("Checkpoint", selection: $bindableState.selectedEvaluationCheckpointKind) {
                 ForEach(GameState.EvaluationCheckpointChoice.allCases, id: \.self) { choice in
                     Text(choice.rawValue).tag(choice)
@@ -62,8 +96,8 @@ public struct EvaluationView: View {
             }
             .pickerStyle(.segmented)
 
-            // Classification Threshold Slider (Section 8.4: zero Loss & zero Compute change!)
-            if gameState.currentMission.unlockedHyperparams.contains(.threshold) || gameState.currentMission.mode == .sandbox {
+            // Classification Threshold Slider (Section 8.4 & P1-6: syncs Train & Val without touching Loss or Compute)
+            if gameState.effectiveMission.unlockedHyperparams.contains(.threshold) || gameState.currentMission.mode == .sandbox {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text("Classification Threshold（Validation 專用）")
@@ -81,7 +115,8 @@ public struct EvaluationView: View {
                         in: ModelConfiguration.thresholdRange,
                         step: 0.05
                     )
-                    Text("調整 Threshold 僅更新預測門檻、Confusion Matrix 與 Recall/Precision，不會重新訓練、不會改變 Loss，也不會消耗 Compute Units。")
+                    .disabled(gameState.isThresholdLockedToValidationOnly)
+                    Text("調整 Threshold 會同步更新 Training 與 Validation 的 Confusion Matrix、Accuracy、Precision、Recall 與 F1-score，不改變 BCE Loss、模型參數或消耗算力。")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -89,13 +124,13 @@ public struct EvaluationView: View {
                 .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
             }
 
-            // Metrics Grid
+            // Validation & Training Sync Metrics Grid
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                 MetricCardView(title: "Validation Loss", valueText: String(format: "%.3f", val.loss), tint: .orange)
                 MetricCardView.percentage(title: "Val Accuracy", value: val.accuracy, tint: .teal)
-                MetricCardView.percentage(title: "Precision", value: val.precision, naReason: val.precisionNAReason, tint: .blue)
-                MetricCardView.percentage(title: "Recall", value: val.recall, naReason: val.recallNAReason, tint: .purple)
-                MetricCardView.percentage(title: "F1-score", value: val.f1Score, naReason: val.f1NAReason, tint: .green)
+                MetricCardView.percentage(title: "Val Precision", value: val.precision, naReason: val.precisionNAReason, tint: .blue)
+                MetricCardView.percentage(title: "Val Recall", value: val.recall, naReason: val.recallNAReason, tint: .purple)
+                MetricCardView.percentage(title: "Val F1-score", value: val.f1Score, naReason: val.f1NAReason, tint: .green)
                 MetricCardView(
                     title: "Gen Gap (Train-Val)",
                     valueText: String(format: "%+.1f%%", gap.accuracyGap * 100),
@@ -103,14 +138,21 @@ public struct EvaluationView: View {
                 )
             }
 
+            // Training Metrics Sync Strip (P1-6)
+            HStack(spacing: 8) {
+                MetricCardView(title: "Train Loss", valueText: String(format: "%.3f", train.loss), tint: .secondary)
+                MetricCardView.percentage(title: "Train Acc", value: train.accuracy, tint: .blue)
+                MetricCardView.percentage(title: "Train Recall", value: train.recall, naReason: train.recallNAReason, tint: .teal)
+            }
+
             ConfusionMatrixView(matrix: val.confusionMatrix, title: "Validation Confusion Matrix")
 
             DecisionBoundaryView(
                 grid: cp.decisionBoundary,
                 threshold: cp.threshold,
-                samples: gameState.currentDataset.samples,
+                samples: matchedDataset.samples,
                 showTestSamples: false,
-                title: "決策邊界與 Validation 樣本"
+                title: "決策邊界與 Validation 樣本 (Dataset v\(cp.datasetVersion))"
             )
             .padding(12)
             .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
@@ -139,6 +181,7 @@ public struct EvaluationView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(.teal)
+                    .disabled(isStale && !gameState.isTimeExpired)
                 }
 
                 HStack(spacing: 8) {
@@ -154,6 +197,7 @@ public struct EvaluationView: View {
                         }
                         .buttonStyle(.bordered)
                         .frame(maxWidth: .infinity)
+                        .disabled(gameState.isTimeExpired || gameState.isModelLockedAfterOfficialSubmission)
                     }
 
                     Button("調整超參數") {
@@ -161,6 +205,7 @@ public struct EvaluationView: View {
                     }
                     .buttonStyle(.bordered)
                     .frame(maxWidth: .infinity)
+                    .disabled(gameState.isTimeExpired || gameState.isModelLockedAfterOfficialSubmission)
                 }
 
                 Button {
@@ -170,10 +215,27 @@ public struct EvaluationView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
+                .disabled(gameState.isTimeExpired)
             }
         } else {
             ContentUnavailableView("尚無可評估的 Checkpoint", systemImage: "exclamationmark.triangle")
         }
+    }
+
+    private var checkpointRolesSummaryCard: some View {
+        let bestE = gameState.bestCheckpoint?.epoch ?? 0
+        let lastE = gameState.lastExecutedCheckpoint?.epoch ?? 0
+        let restE = gameState.restoredCheckpoint?.epoch ?? 0
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("訓練 Checkpoint 與實際運算成本")
+                .font(.caption.bold())
+            Text("Best: E\(bestE) | Last Executed: E\(lastE) | Restored: E\(restE) | Actual Compute: \(gameState.lastRunActualComputeUnitsUsed) CU")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 
     // MARK: - 2. Diagnosis Phase (Section 16: Player guesses before revealing label)
@@ -197,7 +259,7 @@ public struct EvaluationView: View {
                     .foregroundStyle(.secondary)
 
                 let quickOptions: [DiagnosisCategory] = [
-                    .healthy, .overfitting, .underfitting, .unstableTraining, .insufficientCapacity, .classImbalance, .dataLeakage, .slowConvergence
+                    .healthy, .overfitting, .underfitting, .unstableTraining, .insufficientCapacity, .classImbalance, .labelNoise, .dataLeakage, .slowConvergence
                 ]
                 ForEach(quickOptions, id: \.self) { category in
                     Button {
@@ -280,6 +342,7 @@ public struct EvaluationView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .frame(maxWidth: .infinity)
+                .disabled(gameState.isTimeExpired)
             }
 
             if gameState.bestCheckpoint != nil {
@@ -288,23 +351,43 @@ public struct EvaluationView: View {
                 }
                 .buttonStyle(.bordered)
                 .frame(maxWidth: .infinity)
+                .disabled(gameState.isActiveCheckpointStaleForCurrentDataset && !gameState.isTimeExpired)
             }
         }
     }
 
-    // MARK: - 3. Final Testing Phase (First-time Test reveal)
+    // MARK: - 3. Final Testing Phase (Locked Submission)
 
     @ViewBuilder
     private var finalTestingBody: some View {
         if let test = gameState.testMetrics, let cp = gameState.activeEvaluationCheckpoint {
             let trainAcc = cp.trainingMetrics.accuracy ?? 0.0
             let testAcc = test.accuracy ?? 0.0
+            let matchedDataset = gameState.datasetMatched(to: cp)
 
             NailongStatusView(
                 mood: .ready,
-                subtitleOverride: "獨立 Test Dataset 評估已完成",
+                subtitleOverride: gameState.isPracticeEvaluation
+                    ? "非正式練習評估（此測試集先前已曝光）"
+                    : "正式獨立 Test Dataset 評估已完成並鎖定",
                 compact: true
             )
+
+            if let submission = gameState.officialTestSubmission {
+                HStack {
+                    Image(systemName: submission.isOfficialEvaluation ? "lock.shield.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(submission.isOfficialEvaluation ? .teal : .orange)
+                    Text(
+                        submission.isOfficialEvaluation
+                            ? String(format: "已鎖定提交：Checkpoint E%@ (Dataset v%@) • Threshold %.2f", "\(cp.epoch)", "\(submission.datasetVersion)", submission.lockedThreshold)
+                            : "非正式練習紀錄：測試集已於先前回合曝光，不計入正式通關與排行榜。"
+                    )
+                    .font(.caption)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background((submission.isOfficialEvaluation ? Color.teal : Color.orange).opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+            }
 
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                 MetricCardView(title: "Test Loss", valueText: String(format: "%.3f", test.loss), tint: .orange)
@@ -324,11 +407,11 @@ public struct EvaluationView: View {
             DecisionBoundaryView(
                 grid: cp.decisionBoundary,
                 threshold: cp.threshold,
-                samples: gameState.currentDataset.samples,
+                samples: matchedDataset.samples,
                 showTestSamples: true,
                 showTrainingSamples: false,
                 showValidationSamples: false,
-                title: "Test Dataset 預測分佈（已解鎖測試點）"
+                title: "Test Dataset 預測分佈（已解鎖測試點・Dataset v\(cp.datasetVersion)）"
             )
             .padding(12)
             .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
@@ -344,6 +427,16 @@ public struct EvaluationView: View {
                     .padding(.vertical, 12)
             }
             .buttonStyle(.borderedProminent)
+
+            if !gameState.isTimeExpired {
+                Button {
+                    gameState.prepareFreshIndependentTestSetForNewOfficialAttempt()
+                } label: {
+                    Label("改用全新獨立 Test Dataset 再訓練一次", systemImage: "arrow.triangle.branch")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+            }
         }
     }
 
@@ -359,11 +452,11 @@ public struct EvaluationView: View {
         .frame(maxWidth: .infinity)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
 
-        if gameState.currentMission.supportsDistributionShift || gameState.activeEvents.contains(where: { $0.type == .distributionShift }) {
+        if gameState.effectiveMission.supportsDistributionShift || gameState.hasTriggeredDistributionShiftEvent {
             VStack(alignment: .leading, spacing: 10) {
                 Label("上線後監測：Distribution Shift 模擬", systemImage: "waveform.path.ecg")
                     .font(.headline)
-                Text("真實世界環境的輸入特徵分布與標籤關係可能隨時間改變（Dataset E）。點擊下方模擬上線一段時間後的資料分布偏移。")
+                Text("真實世界環境的輸入特徵分布與標籤關係可能隨時間改變（Dataset E）。檢視模型在偏移環境下的真實表現衰減。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -404,9 +497,9 @@ public struct EvaluationView: View {
         }
 
         HStack(spacing: 10) {
-            if gameState.deploymentMetrics != nil {
+            if gameState.deploymentMetrics != nil && !gameState.isTimeExpired {
                 Button("蒐集新資料再訓練") {
-                    gameState.replaySameExperiment(goTo: .dataPreparation)
+                    gameState.prepareFreshIndependentTestSetForNewOfficialAttempt()
                 }
                 .buttonStyle(.bordered)
                 .frame(maxWidth: .infinity)
@@ -426,8 +519,16 @@ public struct EvaluationView: View {
 
     private var requirementsChecklistCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("任務目標檢查清單")
-                .font(.subheadline.bold())
+            HStack {
+                Text("任務目標檢查清單")
+                    .font(.subheadline.bold())
+                Spacer()
+                if gameState.hasTriggeredRequirementChangeEvent {
+                    Text("需求已動態變更")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.orange)
+                }
+            }
             ForEach(gameState.requirementChecks) { check in
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: check.isMet ? "checkmark.circle.fill" : "circle")

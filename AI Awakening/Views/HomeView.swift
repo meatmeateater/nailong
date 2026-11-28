@@ -155,9 +155,10 @@ public struct HomeView: View {
     }
 
     private func missionCard(_ mission: Mission) -> some View {
+        let unlocked = gameState.isMissionUnlocked(mission)
         let progress = gameState.missionProgress[mission.id]
         let isCompleted = progress?.isCompleted ?? false
-        let badgeColor: Color = mission.mode == .challenge ? .orange : (mission.mode == .sandbox ? .purple : .teal)
+        let badgeColor: Color = !unlocked ? .gray : (mission.mode == .challenge ? .orange : (mission.mode == .sandbox ? .purple : .teal))
 
         return Button {
             gameState.startNewGame(mission: mission)
@@ -172,7 +173,11 @@ public struct HomeView: View {
                             .background(badgeColor.opacity(0.18), in: Capsule())
                             .foregroundStyle(badgeColor)
 
-                        if isCompleted {
+                        if !unlocked {
+                            Label("需先通關 Chapter \(mission.chapterNumber - 1)", systemImage: "lock.fill")
+                                .font(.caption2.bold())
+                                .foregroundStyle(.secondary)
+                        } else if isCompleted {
                             Label("已通關", systemImage: "checkmark.circle.fill")
                                 .font(.caption2.bold())
                                 .foregroundStyle(.green)
@@ -202,14 +207,16 @@ public struct HomeView: View {
                 }
 
                 Spacer()
-                Image(systemName: "chevron.right.circle.fill")
+                Image(systemName: unlocked ? "chevron.right.circle.fill" : "lock.circle.fill")
                     .font(.title2)
                     .foregroundStyle(badgeColor)
             }
             .padding(14)
             .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+            .opacity(unlocked ? 1.0 : 0.58)
         }
         .buttonStyle(.plain)
+        .disabled(!unlocked)
     }
 
     private var achievementsSection: some View {

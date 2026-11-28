@@ -82,6 +82,7 @@ public struct TrainingView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(gameState.isTrainingPaused ? .teal : .orange)
+                        .disabled(gameState.isTrainingPaused && gameState.isTimeExpired)
 
                         Button {
                             gameState.stopTrainingEarly()

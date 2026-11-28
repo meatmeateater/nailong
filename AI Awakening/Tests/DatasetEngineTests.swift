@@ -43,7 +43,6 @@ final class DatasetEngineTests: XCTestCase {
             seed: 1234
         )
 
-        // Splitting without group awareness can scatter duplicates across partitions
         var foundLeakageOnNonGroupSplit = false
         for s in 1...10 {
             let ungrouped = DatasetEngine.splitDataset(raw, ratio: .r60_20_20, stratified: false, groupAware: false, seed: UInt64(s))
@@ -54,11 +53,9 @@ final class DatasetEngineTests: XCTestCase {
         }
         XCTAssertTrue(foundLeakageOnNonGroupSplit)
 
-        // Group-aware split keeps duplicates in the same partition
         let grouped = DatasetEngine.splitDataset(raw, ratio: .r60_20_20, stratified: true, groupAware: true, seed: 555)
         XCTAssertFalse(DatasetEngine.detectLeakage(grouped).hasLeakageRisk)
 
-        // Remove duplicates eliminates duplicates completely
         let cleaned = DatasetEngine.removeDuplicates(dataset: raw)
         XCTAssertGreaterThan(cleaned.removedCount, 0)
         XCTAssertEqual(DatasetEngine.evaluateHealth(cleaned.dataset).duplicateCount, 0)
@@ -104,5 +101,48 @@ final class DatasetEngineTests: XCTestCase {
         let health = DatasetEngine.evaluateHealth(unsplit)
         XCTAssertFalse(health.isValidForTraining)
         XCTAssertFalse(health.warnings.isEmpty)
+    }
+
+    func testDatasetVersionBumpsOnMutationsAndSplitImputationNeverLeaksValOrTest() {
+        // Construct dataset where Training non-missing samples sit at x = -0.5,
+        // while Validation/Test non-missing samples sit at x = +0.9, plus a missing sample in Training.
+        let samples: [DataSample] = [
+            DataSample(sourceID: "T1", featureX: -0.5, featureY: 0.2, trueLabel: 0, observedLabel: 0, partition: .training),
+            DataSample(sourceID: "T2", featureX: -0.5, featureY: 0.4, trueLabel: 0, observedLabel: 0, partition: .training),
+            DataSample(sourceID: "TM", featureX: 0.0, featureY: 0.3, trueLabel: 0, observedLabel: 0, hasMissingValue: true, isMissingX: true, qualityHint: .missingField, partition: .training),
+            DataSample(sourceID: "V1", featureX: 0.9, featureY: 0.9, trueLabel: 1, observedLabel: 1, partition: .validation),
+            DataSample(sourceID: "E1", featureX: 0.9, featureY: 0.9, trueLabel: 1, observedLabel: 1, partition: .test)
+        ]
+        var ds = Dataset(version: 1, type: .linear, baseRule: .linear, samples: samples, datasetSeed: 1, hasPerformedSplit: true)
+        let imputed = DatasetEngine.handleMissingValues(dataset: ds, strategy: .imputeTrainingMean)
+        XCTAssertEqual(imputed.handledCount, 1)
+        XCTAssertEqual(imputed.dataset.version, 2)
+
+        let fixedSample = imputed.dataset.samples.first { $0.sourceID == "TM" }!
+        XCTAssertEqual(fixedSample.featureX, -0.5, accuracy: 1e-9)
+
+        // If Training has zero non-missing samples while split, imputation MUST NOT fall back to Validation/Test!
+        let onlyMissingTrain: [DataSample] = [
+            DataSample(sourceID: "TM", featureX: 0.0, featureY: 0.0, trueLabel: 0, observedLabel: 0, hasMissingValue: true, isMissingX: true, qualityHint: .missingField, partition: .training),
+            DataSample(sourceID: "V1", featureX: 0.9, featureY: 0.9, trueLabel: 1, observedLabel: 1, partition: .validation)
+        ]
+        ds = Dataset(version: 1, type: .linear, baseRule: .linear, samples: onlyMissingTrain, datasetSeed: 1, hasPerformedSplit: true)
+        let skipped = DatasetEngine.handleMissingValues(dataset: ds, strategy: .imputeTrainingMean)
+        XCTAssertEqual(skipped.handledCount, 0)
+        XCTAssertTrue(skipped.dataset.samples[0].hasMissingValue)
+    }
+
+    func testFreshIndependentTestSplitGeneratesNewFingerprintAndKeepsTrainVal() {
+        let mission = MissionEngine.fallbackMissions.first { $0.id == "ch2" }!
+        let ds = DatasetEngine.generateDataset(mission: mission, seed: 8080)
+        let oldFP = ds.testPartitionFingerprint
+        let oldTrainIDs = ds.trainingSamples.map(\.id)
+        let oldValIDs = ds.validationSamples.map(\.id)
+
+        let refreshed = DatasetEngine.generateFreshIndependentTestSplit(for: ds, seed: 8080)
+        XCTAssertEqual(refreshed.version, ds.version + 1)
+        XCTAssertNotEqual(refreshed.testPartitionFingerprint, oldFP)
+        XCTAssertEqual(refreshed.trainingSamples.map(\.id), oldTrainIDs)
+        XCTAssertEqual(refreshed.validationSamples.map(\.id), oldValIDs)
     }
 }

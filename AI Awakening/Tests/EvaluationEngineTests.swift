@@ -28,7 +28,26 @@ final class EvaluationEngineTests: XCTestCase {
         XCTAssertNil(metrics.precision)
         XCTAssertNotNil(metrics.precisionNAReason)
         XCTAssertEqual(metrics.recall ?? -1, 0.0, accuracy: 1e-9)
-        XCTAssertNil(metrics.f1Score)
+        // P1-5: 2TP / (2TP + FP + FN) = 0 / 1 = 0.0 (only nil when 2TP + FP + FN == 0)
+        XCTAssertEqual(metrics.f1Score ?? -1, 0.0, accuracy: 1e-9)
+
+        let allNegZeroPos = EvaluationEngine.computeMetrics(
+            from: ConfusionMatrix(tp: 0, tn: 5, fp: 0, fn: 0),
+            loss: 0.1
+        )
+        XCTAssertNil(allNegZeroPos.precision)
+        XCTAssertNil(allNegZeroPos.recall)
+        XCTAssertNil(allNegZeroPos.f1Score)
+        XCTAssertNotNil(allNegZeroPos.f1NAReason)
+    }
+
+    func testF1FormulaExact2TPOver2TPPlusFPPlusFN() {
+        let m = EvaluationEngine.computeMetrics(
+            from: ConfusionMatrix(tp: 2, tn: 10, fp: 1, fn: 3),
+            loss: 0.3
+        )
+        // 2*2 / (2*2 + 1 + 3) = 4 / 8 = 0.5
+        XCTAssertEqual(m.f1Score ?? -1, 0.5, accuracy: 1e-12)
     }
 
     func testThresholdMonotonicityAndLossInvariance() {
@@ -55,16 +74,13 @@ final class EvaluationEngineTests: XCTestCase {
             threshold: 0.80
         )
 
-        // BCE Loss must remain strictly unchanged when modifying Threshold (Section 8.4)
         XCTAssertEqual(lowThresh.loss, originalLoss, accuracy: 1e-12)
         XCTAssertEqual(midThresh.loss, originalLoss, accuracy: 1e-12)
         XCTAssertEqual(highThresh.loss, originalLoss, accuracy: 1e-12)
 
-        // Lower threshold => Recall non-decreasing, FP non-decreasing
         XCTAssertGreaterThanOrEqual(lowThresh.recall!, midThresh.recall!)
         XCTAssertGreaterThanOrEqual(lowThresh.confusionMatrix.fp, midThresh.confusionMatrix.fp)
 
-        // Higher threshold => Recall non-increasing, FP non-increasing
         XCTAssertLessThanOrEqual(highThresh.recall!, midThresh.recall!)
         XCTAssertLessThanOrEqual(highThresh.confusionMatrix.fp, midThresh.confusionMatrix.fp)
     }
@@ -82,7 +98,10 @@ final class EvaluationEngineTests: XCTestCase {
             batchNoise: 0.0,
             epoch: 10,
             trainingNoiseSeed: 123,
-            memoryPoints: []
+            memoryPoints: [],
+            linearWeightX: 2.5,
+            linearWeightY: 1.6,
+            linearBias: 0.1
         )
         let grid = PredictionEngine.computeDecisionBoundary(state: state, resolution: 40)
         XCTAssertEqual(grid.probabilities.count, 1600)

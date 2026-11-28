@@ -22,7 +22,7 @@ public enum MissionEngine {
         return fallbackMissions
     }
 
-    /// Evaluates current mission requirements against real experiment, dataset, and test state.
+    /// Evaluates current mission requirements against real experiment, dataset, defense, and test state.
     public static func evaluateRequirements(
         mission: Mission,
         experiments: [ExperimentRecord],
@@ -31,7 +31,11 @@ public enum MissionEngine {
         bestCheckpoint: Checkpoint?,
         testMetrics: EvaluationMetrics?,
         hasInspectedBaseline: Bool,
-        hasEvaluatedShift: Bool = false
+        hasEvaluatedShift: Bool = false,
+        hasDistributionShiftEventTriggered: Bool = false,
+        defenseCorrectCount: Int? = nil,
+        defenseTotalCount: Int? = nil,
+        isOfficialTestResult: Bool = true
     ) -> [MissionRequirementCheck] {
         var checks: [MissionRequirementCheck] = []
 
@@ -71,7 +75,18 @@ public enum MissionEngine {
             detail: "目前已完成 \(experiments.count) 次實驗"
         ))
 
-        // 5. Minimum distinct models (Chapter 2)
+        // 5. Controlled-variable experiment check for multi-experiment chapters (P2-11)
+        if mission.minExperimentsRequired >= 2 && mission.minDistinctModelsRequired <= 1 && !mission.requiresOverfittingImprovement {
+            let analysis = DiagnosisEngine.analyzeControlledExperiments(in: experiments)
+            checks.append(MissionRequirementCheck(
+                id: "req_controlled_exp",
+                description: "至少完成一組控制變因對照實驗（固定資料與 Seed 比較參數，或固定配置比較資料）",
+                isMet: analysis.validPairCount >= 1,
+                detail: analysis.summary
+            ))
+        }
+
+        // 6. Minimum distinct models (Chapter 2)
         if mission.minDistinctModelsRequired > 1 {
             let distinctModels = Set(experiments.map { $0.configuration.modelType }).count
             checks.append(MissionRequirementCheck(
@@ -82,26 +97,24 @@ public enum MissionEngine {
             ))
         }
 
-        // 6. Overfitting improvement (Chapter 4)
+        // 7. Overfitting observation & genuine mitigation verification (Chapter 4 / P2-12)
         if mission.requiresOverfittingImprovement {
-            let bestLosses = experiments.map { $0.bestCheckpoint.validationMetrics.loss }
-            let improved: Bool
-            if let first = bestLosses.first, let minLoss = bestLosses.min(), experiments.count >= 2 {
-                improved = minLoss <= first - 0.03
-            } else {
-                improved = false
-            }
+            let checkResult = evaluateChapter4OverfittingProgress(experiments: experiments)
+            checks.append(MissionRequirementCheck(
+                id: "req_overfit_observed",
+                description: "先觀察到真實 Overfitting 現象（Train Loss 下降、Val Loss 回升）",
+                isMet: checkResult.observedOverfitting,
+                detail: checkResult.observedDetail
+            ))
             checks.append(MissionRequirementCheck(
                 id: "req_overfit_improve",
-                description: "相較初始過擬合實驗改善 Validation Loss",
-                isMet: improved,
-                detail: experiments.count < 2
-                    ? "請先執行初始實驗並進行第二輪改善實驗"
-                    : "初始 Val Loss \(String(format: "%.3f", bestLosses.first ?? 0)) → 最佳 \(String(format: "%.3f", bestLosses.min() ?? 0))"
+                description: "執行對照改善操作並顯著降低 Validation Loss",
+                isMet: checkResult.mitigatedOverfitting,
+                detail: checkResult.mitigationDetail
             ))
         }
 
-        // 7. Target Validation Accuracy (pre-submission guide)
+        // 8. Target Validation Accuracy (pre-submission guide)
         if let targetValAcc = mission.targetValidationAccuracy, let cp = bestCheckpoint {
             let valAcc = cp.validationMetrics.accuracy ?? 0.0
             checks.append(MissionRequirementCheck(
@@ -112,7 +125,17 @@ public enum MissionEngine {
             ))
         }
 
-        // 8. Final Test Metrics (evaluated once submitted)
+        // 9. Official Test Isolation Check (P0-1)
+        if testMetrics != nil && !isOfficialTestResult {
+            checks.append(MissionRequirementCheck(
+                id: "req_official_test",
+                description: "使用未曾曝光的獨立 Test Dataset 進行正式測試",
+                isMet: false,
+                detail: "目前為「非正式練習」評估（測試集已於先前測試曝光，請生成新獨立測試集再重新訓練）"
+            ))
+        }
+
+        // 10. Final Test Metrics (evaluated once submitted)
         if let test = testMetrics {
             if let targetAcc = mission.targetTestAccuracy {
                 let acc = test.accuracy ?? 0.0
@@ -152,7 +175,7 @@ public enum MissionEngine {
             }
         }
 
-        // Chapter 0 clarity check: improvement from Epoch 0
+        // 11. Chapter 0 improvement check
         if mission.id == "ch0", let exp = experiments.last, let firstSnap = exp.snapshots.first, let lastSnap = exp.snapshots.last {
             let improved = lastSnap.validationAccuracy > firstSnap.validationAccuracy || lastSnap.validationLoss < firstSnap.validationLoss
             checks.append(MissionRequirementCheck(
@@ -163,8 +186,15 @@ public enum MissionEngine {
             ))
         }
 
-        // Chapter 6 optional shift check note
-        if mission.id == "ch6" && mission.supportsDistributionShift {
+        // 12. Distribution Shift monitoring requirement (P2-13)
+        if hasDistributionShiftEventTriggered {
+            checks.append(MissionRequirementCheck(
+                id: "req_shift_event",
+                description: "回應 Distribution Shift 事件並完成上線偏移監測",
+                isMet: hasEvaluatedShift,
+                detail: hasEvaluatedShift ? "已完成線上分布偏移實測與監測評估" : "請於 Deployment 階段檢視 Distribution Shift 監測結果"
+            ))
+        } else if mission.id == "ch6" && mission.supportsDistributionShift {
             checks.append(MissionRequirementCheck(
                 id: "req_shift_observe",
                 description: "（部署後）檢視 Distribution Shift 監測趨勢",
@@ -173,7 +203,90 @@ public enum MissionEngine {
             ))
         }
 
+        // 13. Research Defense minimum pass requirement (P2-15)
+        if let total = defenseTotalCount, total > 0, let correct = defenseCorrectCount {
+            let ratio = Double(correct) / Double(total)
+            let pctRequired = Int((EngineConstants.minimumDefensePassRatio * 100).rounded())
+            checks.append(MissionRequirementCheck(
+                id: "req_defense_pass",
+                description: "Research Defense 達標（答對率 ≥ \(pctRequired)%）",
+                isMet: ratio >= EngineConstants.minimumDefensePassRatio,
+                detail: "答對 \(correct) / \(total) 題（\(Int((ratio * 100).rounded()))%）"
+            ))
+        }
+
         return checks
+    }
+
+    private static func evaluateChapter4OverfittingProgress(
+        experiments: [ExperimentRecord]
+    ) -> (observedOverfitting: Bool, observedDetail: String, mitigatedOverfitting: Bool, mitigationDetail: String) {
+        guard !experiments.isEmpty else {
+            return (false, "尚未執行任何實驗（請先以預設高容量設定執行初始過擬合觀察）。", false, "等待初始過擬合對照實驗。")
+        }
+
+        var overfitIndex: Int?
+        for (idx, exp) in experiments.enumerated() {
+            let hasFinding = exp.diagnosisFindings.contains { $0.category == .overfitting }
+            let minValLoss = exp.snapshots.map(\.validationLoss).min() ?? exp.finalCheckpoint.validationMetrics.loss
+            let finalValLoss = exp.finalCheckpoint.validationMetrics.loss
+            let finalTrainLoss = exp.finalCheckpoint.trainingMetrics.loss
+            let rebounded = (finalValLoss - minValLoss > 0.03) && (finalTrainLoss < finalValLoss - 0.05)
+            if hasFinding || rebounded {
+                overfitIndex = idx
+                break
+            }
+        }
+
+        guard let firstOverfitIdx = overfitIndex else {
+            return (
+                false,
+                "尚未偵測到明確的過擬合曲線（需先觀察 Train Loss 下降但 Val Loss 回升的基準實驗）。",
+                false,
+                "請先完成過擬合基準實驗後，再進行對照改善。"
+            )
+        }
+
+        let overfitExp = experiments[firstOverfitIdx]
+        let overfitFinalValLoss = overfitExp.finalCheckpoint.validationMetrics.loss
+        let overfitDetail = "已在實驗 #\(overfitExp.experimentNumber) 觀察到 Overfitting（最終 Train Loss \(String(format: "%.3f", overfitExp.finalCheckpoint.trainingMetrics.loss))，Val Loss \(String(format: "%.3f", overfitFinalValLoss))）。"
+
+        let followUps = Array(experiments.dropFirst(firstOverfitIdx + 1))
+        guard !followUps.isEmpty else {
+            return (true, overfitDetail, false, "請針對過擬合原因調整超參數／模型／資料並進行對照改善實驗。")
+        }
+
+        for cand in followUps {
+            let appliedMitigation =
+                cand.configuration.regularization > overfitExp.configuration.regularization
+                || (cand.configuration.earlyStoppingEnabled && !overfitExp.configuration.earlyStoppingEnabled)
+                || cand.configuration.modelType.memoryCapacity < overfitExp.configuration.modelType.memoryCapacity
+                || cand.configuration.epochs < overfitExp.configuration.epochs
+                || cand.datasetSummary.trainingCount > overfitExp.datasetSummary.trainingCount
+                || cand.datasetSummary.relabeledCount > overfitExp.datasetSummary.relabeledCount
+
+            let candRestoredLoss = cand.restoredCheckpoint.validationMetrics.loss
+            let lossImproved = candRestoredLoss <= overfitFinalValLoss - 0.05
+            let candAcc = cand.restoredCheckpoint.validationMetrics.accuracy ?? 0
+            let overfitAcc = overfitExp.finalCheckpoint.validationMetrics.accuracy ?? 0
+            let qualityImproved = candAcc >= overfitAcc || cand.generalizationGapLoss < overfitExp.generalizationGapLoss
+
+            if appliedMitigation && lossImproved && qualityImproved {
+                return (
+                    true,
+                    overfitDetail,
+                    true,
+                    "實驗 #\(cand.experimentNumber) 採用抗過擬合調整，Restored Val Loss 由 \(String(format: "%.3f", overfitFinalValLoss)) 降至 \(String(format: "%.3f", candRestoredLoss))。"
+                )
+            }
+        }
+
+        return (
+            true,
+            overfitDetail,
+            false,
+            "後續實驗尚未同時完成有效的抗過擬合策略與 Validation Loss 顯著下降（需比過擬合基準改善至少 0.05）。"
+        )
     }
 
     // MARK: - Dynamic Evidence-Bound Research Defense (Section 14)
@@ -187,8 +300,8 @@ public enum MissionEngine {
     ) -> [DefenseQuestion] {
         let latest = experiments.last
         let modelName = latest?.configuration.modelType.displayName ?? "所選模型"
-        let valLossText = latest.map { String(format: "%.3f", $0.bestCheckpoint.validationMetrics.loss) } ?? "N/A"
-        let trainLossText = latest.map { String(format: "%.3f", $0.bestCheckpoint.trainingMetrics.loss) } ?? "N/A"
+        let valLossText = latest.map { String(format: "%.3f", $0.restoredCheckpoint.validationMetrics.loss) } ?? "N/A"
+        let trainLossText = latest.map { String(format: "%.3f", $0.restoredCheckpoint.trainingMetrics.loss) } ?? "N/A"
         let lrText = latest.map { String($0.configuration.learningRate) } ?? "0.01"
 
         var questions: [DefenseQuestion] = []
@@ -222,15 +335,15 @@ public enum MissionEngine {
                 id: "def_curve_overfit",
                 category: .curveReading,
                 prompt: "當實驗紀錄呈現「Training Loss 持續下降，但 Validation Loss 在中後期反而上升」時，這代表什麼現象？",
-                evidenceContext: "你的實驗紀錄顯示曾出現過擬合警訊（最近一次 Best Train Loss: \(trainLossText), Val Loss: \(valLossText)）。",
+                evidenceContext: "你的實驗紀錄顯示曾出現過擬合警訊（Restored Train Loss: \(trainLossText), Val Loss: \(valLossText)）。",
                 options: [
                     "Overfitting：模型記憶了訓練資料的雜訊與細節，對未見過的驗證資料泛化下降",
                     "Learning Rate 過小導致模型完全沒有在學習",
-                    "Test Dataset 沒有正確加入 Gaussian 記憶場導致 Loss 偏高",
+                    "Test Dataset 沒有正確加入記憶場導致 Loss 偏高",
                     "Training Accuracy 越接近 100% 就必定代表模型已準備好部署"
                 ],
                 correctIndex: 0,
-                explanation: "當高容量模型搭配較少資料或標註雜訊時，記憶訓練標籤（包含錯誤標註）會讓 Training Loss 下降而 Validation Loss 上升。"
+                explanation: "當高容量模型搭配較少資料或標註雜訊時，過度擬合／記憶訓練標籤（包含錯誤標註）會讓 Training Loss 下降而 Validation Loss 上升。"
             ))
         } else if hasUnstableHistory {
             questions.append(DefenseQuestion(
@@ -245,14 +358,14 @@ public enum MissionEngine {
                     "因為沒有在 Validation Set 進行過採樣"
                 ],
                 correctIndex: 0,
-                explanation: "過高的 Learning Rate 會使不穩定程度 u 升高，使訓練分數產生正負震盪而難以收斂。"
+                explanation: "過高的 Learning Rate 會使訓練步幅過大而來回震盪（在模擬器中對應不穩定度 u 升高），使訓練難以收斂。"
             ))
         } else {
             questions.append(DefenseQuestion(
                 id: "def_curve_general",
                 category: .curveReading,
                 prompt: "觀察本任務的訓練曲線時，為何不能單憑 Generalization Gap（Train Acc - Val Acc）接近 0 就斷定模型表現優良？",
-                evidenceContext: "最新實驗（\(modelName)）的 Best Validation Loss 為 \(valLossText)。",
+                evidenceContext: "最新實驗（\(modelName)）的 Restored Validation Loss 為 \(valLossText)。",
                 options: [
                     "若模型發生 Underfitting，Training 與 Validation 表現可能同時很差，兩者落差也很小",
                     "因為 Accuracy 總是等於 1 - Loss",
@@ -272,20 +385,20 @@ public enum MissionEngine {
                 prompt: "在本次非線性（XOR 類型）資料分布下，為什麼 Linear Classifier 的分類準確率會明顯受限？",
                 evidenceContext: "本任務資料規則呈現對角象限分布（f(x, y) = x × y），你最終使用了 \(modelName)。",
                 options: [
-                    "Linear Classifier 只能形成單一線性邊界，無法同時切分對角線上的兩個正類象限",
+                    "Linear Classifier 只能形成單一線性邊界（wₓx + wᵧy + b = 0），無法同時切分對角線上的兩個正類象限",
                     "Linear Classifier 的預設 Learning Rate 太小所以永遠學不會",
                     "Linear Classifier 只能處理缺失值較多的資料",
                     "Linear Classifier 計算成本太高導致算力提早歸零"
                 ],
                 correctIndex: 0,
-                explanation: "XOR 問題並非線性可分，單一直線必然會將至少一個象限分錯，必須仰賴 Neural Network 等非線性模型容量。"
+                explanation: "XOR 問題並非線性可分，單一直線必然會將至少一個象限分錯，必須仰賴具非線性表達力的神經網路模型。"
             ))
         } else {
             questions.append(DefenseQuestion(
                 id: "def_causal_threshold",
                 category: .causalReasoning,
                 prompt: "在評估階段調整 Classification Threshold 時，為什麼 Binary Cross-Entropy Loss 不會跟著改變？",
-                evidenceContext: "你在實驗中設定 Threshold = \(String(format: "%.2f", latest?.bestCheckpoint.threshold ?? 0.5))。",
+                evidenceContext: "你在實驗中設定 Threshold = \(String(format: "%.2f", latest?.restoredCheckpoint.threshold ?? 0.5))。",
                 options: [
                     "BCE Loss 直接計算模型輸出的連續機率 p 與標籤的距離，Threshold 僅決定如何將 p 離散化為類別 0/1",
                     "因為 Threshold 調整只會影響 Training Set，不會影響 Validation Set",
@@ -293,7 +406,7 @@ public enum MissionEngine {
                     "因為 BCE Loss 只看預測的 TP 與 TN 數量"
                 ],
                 correctIndex: 0,
-                explanation: "Threshold 屬於預測決策規則，調整它會改變 Confusion Matrix 與 Precision/Recall，但不會改變模型權重或輸出機率 p。"
+                explanation: "Threshold 屬於預測決策規則，調整它會同步改變 Training 與 Validation 的 Confusion Matrix、Precision 與 Recall，但不會改變模型權重或輸出機率 p。"
             ))
         }
 
@@ -313,7 +426,7 @@ public enum MissionEngine {
                     "因為只有 Precision 達到 100% 才算不平衡分類成功"
                 ],
                 correctIndex: 0,
-                explanation: "在極端類別不平衡情境下，Accuracy 會被多數類掩蓋；必須配合 Confusion Matrix 檢視 Recall 與 Precision 的取捨。"
+                explanation: "在極端類別不平衡情境下，Accuracy 會被多數類掩蓋；必須配合 Confusion Matrix 檢視 Recall、Precision 與 F1 = 2TP/(2TP+FP+FN)。"
             ))
         } else {
             questions.append(DefenseQuestion(
@@ -363,7 +476,7 @@ public enum MissionEngine {
         score: ScoreBreakdown
     ) -> NailongTrainingReport {
         let bestExp = experiments.min {
-            $0.bestCheckpoint.validationMetrics.loss < $1.bestCheckpoint.validationMetrics.loss
+            $0.restoredCheckpoint.validationMetrics.loss < $1.restoredCheckpoint.validationMetrics.loss
         } ?? experiments.last
 
         var reqLines = ["關卡目標：\(mission.title)（\(mission.subtitle)）"]
@@ -373,7 +486,7 @@ public enum MissionEngine {
         if let f1 = mission.targetTestF1 { reqLines.append("• Test F1-score ≥ \(Int((f1 * 100).rounded()))%") }
 
         let dataSummary = """
-        資料集類型：\(dataset.type.displayName)，共 \(healthReport.totalCount) 筆（Train \(healthReport.trainingCount) / Val \(healthReport.validationCount) / Test \(healthReport.testCount)）。
+        資料集類型：\(dataset.type.displayName)（版本 v\(dataset.version)），共 \(healthReport.totalCount) 筆（Train \(healthReport.trainingCount) / Val \(healthReport.validationCount) / Test \(healthReport.testCount)）。
         分割方式：\(dataset.splitRatio.displayName)，Stratified=\(dataset.isStratified ? "開啟" : "關閉")，Group-aware=\(dataset.isGroupAware ? "開啟" : "關閉")。
         清洗統計：檢查標註 \(dataset.reviewedCount) 筆、修正標註 \(dataset.relabeledCount) 筆、移除重複 \(dataset.removedDuplicateCount) 筆、處理缺失 \(dataset.handledMissingCount) 筆、Training 平衡補樣 \(dataset.balancedClassCount) 筆、額外蒐集 \(dataset.collectedExtraCount) 筆。
         洩漏檢測：\(healthReport.leakage.summary)
@@ -383,15 +496,15 @@ public enum MissionEngine {
         let hpSummary: String
         if let exp = bestExp {
             modelRationale = "採用 \(exp.configuration.modelType.displayName)（容量係數 C=\(exp.configuration.modelType.memoryCapacity)，運算係數 \(exp.configuration.modelType.computeCostFactor)x）。\(exp.configuration.modelType.summaryDescription)"
-            hpSummary = "Learning Rate=\(exp.configuration.learningRate), Epochs=\(exp.configuration.epochs), Batch Size=\(exp.configuration.batchSize), Regularization=\(exp.configuration.regularization), Early Stopping=\(exp.configuration.earlyStoppingEnabled ? "開啟 (Patience \(exp.configuration.patience))" : "關閉"), Threshold=\(String(format: "%.2f", exp.bestCheckpoint.threshold))"
+            hpSummary = "Learning Rate=\(exp.configuration.learningRate), Epochs=\(exp.configuration.epochs), Batch Size=\(exp.configuration.batchSize), Regularization=\(exp.configuration.regularization), Early Stopping=\(exp.configuration.earlyStoppingEnabled ? "開啟 (Patience \(exp.configuration.patience))" : "關閉"), Threshold=\(String(format: "%.2f", exp.restoredCheckpoint.threshold))"
         } else {
             modelRationale = "未紀錄有效模型配置。"
             hpSummary = "無超參數紀錄。"
         }
 
         let expLines = experiments.map { exp -> String in
-            let vAcc = exp.bestCheckpoint.validationMetrics.accuracy.map { String(format: "%.1f%%", $0 * 100) } ?? "N/A"
-            return "實驗 #\(exp.experimentNumber)：\(exp.configuration.modelType.shortName) | LR=\(exp.configuration.learningRate) | Best Epoch=\(exp.bestCheckpoint.epoch) | Val Loss=\(String(format: "%.3f", exp.bestCheckpoint.validationMetrics.loss)) | Val Acc=\(vAcc) | Compute=\(exp.computeUnitsUsed)"
+            let vAcc = exp.restoredCheckpoint.validationMetrics.accuracy.map { String(format: "%.1f%%", $0 * 100) } ?? "N/A"
+            return "實驗 #\(exp.experimentNumber)：\(exp.configuration.modelType.shortName) | LR=\(exp.configuration.learningRate) | Restored E\(exp.restoredCheckpoint.epoch) (Best E\(exp.bestCheckpoint.epoch) / Last E\(exp.finalCheckpoint.epoch)) | Val Loss=\(String(format: "%.3f", exp.restoredCheckpoint.validationMetrics.loss)) | Val Acc=\(vAcc) | Actual CU=\(exp.actualComputeUnitsUsed)"
         }.joined(separator: "\n")
 
         let diagLines = (bestExp?.diagnosisFindings ?? []).map { "• \($0.title)：\($0.explanation)" }.joined(separator: "\n")
@@ -417,7 +530,7 @@ public enum MissionEngine {
             "2. 資料處理與防洩漏策略：說明為何採用 \(dataset.isGroupAware ? "Group-aware " : "")分割與訓練集專屬處理，確保 Test Set 完全隔離。",
             "3. 模型與超參數演進：對比你執行的 \(experiments.count) 輪實驗數據，說明控制變因下為何選擇最終配置。",
             "4. 診斷與評估取捨：說明如何解讀 Learning Curve、Confusion Matrix 與 Threshold 對 Precision/Recall 的影響。",
-            "5. 上線監測規劃：描述面對 Distribution Shift 時的偵測警訊與再訓練循環。"
+            "5. 上線監測與模擬限制認知：描述面對 Distribution Shift 時的再訓練循環，並明確區分真實 ML 評估指標與遊戲經驗模擬公式（本模擬器不執行真實反向傳播）。"
         ]
 
         return NailongTrainingReport(
@@ -563,7 +676,9 @@ public enum MissionEngine {
             minExperimentsRequired: 1, minDistinctModelsRequired: 1, targetValidationAccuracy: nil, targetTestAccuracy: nil,
             targetTestRecall: nil, targetTestPrecision: nil, targetTestF1: nil,
             requiresOverfittingImprovement: false, requiresLeakageFree: false, requiresBaselineInspection: false,
-            supportsDistributionShift: true, isImbalancedScoring: false, fixedScenarioSeed: nil
+            supportsDistributionShift: true, isImbalancedScoring: false, fixedScenarioSeed: nullFallbackSeed
         )
     ]
+
+    private static let nullFallbackSeed: UInt64? = nil
 }

@@ -102,7 +102,17 @@ public struct TrainingConfigurationView: View {
                             .padding(.vertical, 10)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!gameState.datasetHealth.isValidForTraining)
+                    .disabled(!gameState.canStartTraining)
+                }
+
+                if gameState.isTimeExpired {
+                    Text("挑戰時間已到，無法開始新的訓練；若持有有效 Checkpoint 可前往驗證並提交。")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                } else if gameState.isModelLockedAfterOfficialSubmission {
+                    Text("本次正式測試已鎖定模型與測試資料，若需新訓練請至驗證頁面生成新獨立測試集。")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
                 }
             }
             .padding()

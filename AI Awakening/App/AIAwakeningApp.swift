@@ -32,12 +32,9 @@ public struct AIAwakeningApp: App {
                 }
                 .onChange(of: scenePhase) { _, newPhase in
                     if newPhase == .background {
-                        if gameState.isTrainingActive && !gameState.isTrainingPaused {
-                            gameState.pauseTraining()
-                        }
-                        SoundManager.shared.stopBGM()
-                    } else if newPhase == .active && gameState.isInGameFlow {
-                        SoundManager.shared.startBGM()
+                        gameState.handleAppEnteredBackground()
+                    } else if newPhase == .active {
+                        gameState.handleAppBecameActive()
                     }
                 }
         }

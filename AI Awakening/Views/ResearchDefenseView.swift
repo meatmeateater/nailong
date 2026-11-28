@@ -15,7 +15,7 @@ public struct ResearchDefenseView: View {
             VStack(alignment: .leading, spacing: 14) {
                 NailongStatusView(
                     mood: .deployed,
-                    subtitleOverride: "請依據你本次實驗觀察到的證據回答研究答辯題目。",
+                    subtitleOverride: "請依據你本次實驗觀察到的證據回答研究答辯題目（需達 \(Int((EngineConstants.minimumDefensePassRatio * 100).rounded()))% 以上才算通過）。",
                     compact: true
                 )
 

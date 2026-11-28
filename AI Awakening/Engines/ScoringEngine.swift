@@ -1,6 +1,8 @@
 import Foundation
 
-/// Scoring and leaderboard eligibility engine following exact Section 13 formulas.
+/// Scoring and leaderboard eligibility engine following exact Section 13 formulas
+/// with strict multi-condition leaderboard filtering (P2-14), Defense minimum threshold (P2-15),
+/// and controlled-variable quality checks (P2-11).
 public enum ScoringEngine {
 
     public static func computeScore(
@@ -16,6 +18,7 @@ public enum ScoringEngine {
         defenseCorrectCount: Int,
         defenseTotalCount: Int,
         violatedTestIsolation: Bool = false,
+        isOfficialEvaluation: Bool = true,
         requirementChecks: [MissionRequirementCheck]
     ) -> ScoreBreakdown {
         // 1. Performance P (Section 13.2)
@@ -57,7 +60,7 @@ public enum ScoringEngine {
         }
         let rawR = 100.0 * (0.5 * computeRatio + 0.3 * creditRatio + 0.2 * timeRatio)
 
-        // 4. Experiment Quality Q (Section 13.5): 40 Split + 30 Cleaning + 30 Controlled Experiments
+        // 4. Experiment Quality Q (Section 13.5 & P2-11): 40 Split + 30 Cleaning + 30 Controlled Experiments
         let splitScore: Double = (healthReport.isValidForTraining && !healthReport.leakage.hasSevereLeakage) ? 40.0 : (healthReport.isValidForTraining ? 15.0 : 0.0)
 
         let cleaningActions = dataset.relabeledCount + dataset.removedDuplicateCount + dataset.handledMissingCount + dataset.balancedClassCount
@@ -72,21 +75,24 @@ public enum ScoringEngine {
         }
 
         let expScore: Double
-        if experiments.count >= max(2, mission.minExperimentsRequired) {
-            expScore = 30.0
-        } else if experiments.count == 1 {
-            expScore = mission.minExperimentsRequired <= 1 ? 30.0 : 15.0
-        } else {
+        if experiments.isEmpty {
             expScore = 0.0
+        } else if experiments.count == 1 {
+            expScore = mission.minExperimentsRequired <= 1 ? 30.0 : 10.0
+        } else {
+            let controlled = DiagnosisEngine.analyzeControlledExperiments(in: experiments)
+            expScore = controlled.validPairCount >= 1 ? 30.0 : 12.0
         }
         let q = min(100.0, splitScore + cleaningScore + expScore)
 
-        // 5. Research Defense D (0–100)
-        let d: Double = defenseTotalCount > 0
-            ? 100.0 * (Double(defenseCorrectCount) / Double(defenseTotalCount))
-            : 0.0
+        // 5. Research Defense D (0–100) + minimum threshold check (P2-15)
+        let defenseRatio: Double = defenseTotalCount > 0
+            ? Double(defenseCorrectCount) / Double(defenseTotalCount)
+            : 1.0
+        let d: Double = defenseTotalCount > 0 ? 100.0 * defenseRatio : 0.0
+        let defensePassed = defenseTotalCount == 0 || defenseRatio >= EngineConstants.minimumDefensePassRatio
 
-        // Validity & pass checks (Section 13.2, 13.4, 13.5)
+        // Validity & pass checks (Section 13.2, 13.4, 13.5, P0-1)
         var invalidReasons: [String] = []
         if healthReport.leakage.hasSevereLeakage {
             invalidReasons.append("存在嚴重跨集合 Data Leakage（涉及 Test Set 或多組重複來源）")
@@ -94,12 +100,14 @@ public enum ScoringEngine {
         if violatedTestIsolation {
             invalidReasons.append("違反 Test Dataset 隔離原則")
         }
+        if !isOfficialEvaluation {
+            invalidReasons.append("非正式練習評估：使用已曝光之 Test Dataset")
+        }
 
         let isValidResult = invalidReasons.isEmpty
         let allRequirementsMet = requirementChecks.allSatisfy(\.isMet)
-        let isPassed = isValidResult && allRequirementsMet
+        let isPassed = isValidResult && allRequirementsMet && defensePassed
 
-        // Exclude R from official score when minimum model targets aren't met (Section 13.4)
         let effectiveR = isPassed ? rawR : 0.0
         let finalScore = 0.35 * p + 0.25 * g + 0.15 * effectiveR + 0.15 * q + 0.10 * d
         let isEligibleForLeaderboard = isValidResult && isPassed && mission.mode != .sandbox
@@ -112,25 +120,64 @@ public enum ScoringEngine {
             defenseD: d,
             finalScore: finalScore,
             isPassed: isPassed,
+            defensePassed: defensePassed,
             isValidResult: isValidResult,
             invalidReasons: invalidReasons,
             isEligibleForLeaderboard: isEligibleForLeaderboard
         )
     }
 
-    /// Filters leaderboard entries strictly comparing equal Mission, Difficulty, and Engine Version (Section 13.6).
+    /// Strict leaderboard filter matching Mission, Difficulty, Scenario Seed, Engine Version,
+    /// and Initial Resource constraints (P2-14).
+    public static func filterLeaderboard(
+        _ records: [ScoreRecord],
+        for mission: Mission,
+        difficulty: Difficulty,
+        engineVersion: String = EngineConstants.engineVersion
+    ) -> [ScoreRecord] {
+        filterLeaderboard(
+            records,
+            missionID: mission.id,
+            difficulty: difficulty,
+            engineVersion: engineVersion,
+            scenarioSeed: mission.fixedScenarioSeed,
+            initialCredits: mission.initialCredits,
+            initialComputeUnits: mission.initialComputeUnits,
+            timeLimitSeconds: mission.timeLimitSeconds
+        )
+    }
+
     public static func filterLeaderboard(
         _ records: [ScoreRecord],
         missionID: String,
         difficulty: Difficulty,
-        engineVersion: String = EngineConstants.engineVersion
+        engineVersion: String = EngineConstants.engineVersion,
+        scenarioSeed: UInt64? = nil,
+        initialCredits: Int? = nil,
+        initialComputeUnits: Int? = nil,
+        timeLimitSeconds: Int?? = nil
     ) -> [ScoreRecord] {
         records
-            .filter {
-                $0.isValid
-                    && $0.missionID == missionID
-                    && $0.difficulty == difficulty
-                    && $0.engineVersion == engineVersion
+            .filter { record in
+                guard record.isValid,
+                      record.missionID == missionID,
+                      record.difficulty == difficulty,
+                      record.engineVersion == engineVersion else {
+                    return false
+                }
+                if let scenarioSeed, record.scenarioSeed != scenarioSeed {
+                    return false
+                }
+                if let initialCredits, record.initialCredits != initialCredits {
+                    return false
+                }
+                if let initialComputeUnits, record.initialComputeUnits != initialComputeUnits {
+                    return false
+                }
+                if let expectedTimeLimit = timeLimitSeconds, record.timeLimitSeconds != expectedTimeLimit {
+                    return false
+                }
+                return true
             }
             .sorted {
                 if $0.finalScore != $1.finalScore {
